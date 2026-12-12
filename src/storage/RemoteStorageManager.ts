@@ -23,6 +23,7 @@ export default class RemoteStorageManager {
 
   private activeProvider: CloudProvider;
   private activeClient: RemoteStorageProvider;
+  private reconfigureQueue: Promise<void> = Promise.resolve();
 
   private constructor() {
     console.info('[RemoteStorageManager] Initializing remote storage manager');
@@ -30,7 +31,7 @@ export default class RemoteStorageManager {
     this.activeProvider = cfg.cloudProvider;
     this.activeClient = this.resolveClient(this.activeProvider);
     this.setupListeners();
-    void this.activeClient.configure();
+    this.reconfigureQueue = this.activeClient.configure();
   }
 
   private resolveClient(provider: CloudProvider): RemoteStorageProvider {
@@ -50,23 +51,33 @@ export default class RemoteStorageManager {
     return this.activeProvider;
   }
 
-  public async reconfigure(): Promise<void> {
-    const cfg = getCloudConfig();
-    const nextProvider = cfg.cloudProvider;
+  public reconfigure(): Promise<void> {
+    this.reconfigureQueue = this.reconfigureQueue
+      .catch(() => {})
+      .then(async () => {
+        const cfg = getCloudConfig();
+        const nextProvider = cfg.cloudProvider;
 
-    if (nextProvider !== this.activeProvider) {
-      console.info(
-        '[RemoteStorageManager] Switching provider from',
-        this.activeProvider,
-        'to',
-        nextProvider,
-      );
-      this.activeClient.dispose();
-      this.activeProvider = nextProvider;
-      this.activeClient = this.resolveClient(nextProvider);
-    }
+        if (nextProvider !== this.activeProvider) {
+          console.info(
+            '[RemoteStorageManager] Switching provider from',
+            this.activeProvider,
+            'to',
+            nextProvider,
+          );
+          this.activeClient.dispose();
+          this.activeProvider = nextProvider;
+          this.activeClient = this.resolveClient(nextProvider);
+        }
 
-    await this.activeClient.configure();
+        await this.activeClient.configure();
+      });
+
+    return this.reconfigureQueue;
+  }
+
+  public async waitForReady(): Promise<void> {
+    await this.reconfigureQueue.catch(() => {});
   }
 
   private setupListeners(): void {

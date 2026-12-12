@@ -250,7 +250,9 @@ const createWindow = async () => {
     // refresh, otherwise the frontend will be in its default state
     // which may not reflect reality.
     const disk = DiskClient.getInstance();
-    const remote = RemoteStorageManager.getInstance().getActiveClient();
+    const remoteManager = RemoteStorageManager.getInstance();
+    await remoteManager.waitForReady();
+    const remote = remoteManager.getActiveClient();
 
     await Promise.all([
       manager.refreshStatus(),

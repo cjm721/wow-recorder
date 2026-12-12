@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.6] - 2026-12-12
+### Fixed
+- Push SMB permissions/status immediately after probing the share, serialize remote reconfiguration, and trigger reconfiguration immediately on successful Test Connection.
+
 ## [7.16.5] - 2026-12-12
 ### Fixed
 - Fixed remote/SMB/view-cache settings (including Refresh Interval and Max View Cache) loading as `undefined` and failing to persist across restarts.
