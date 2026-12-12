@@ -56,7 +56,8 @@ export type Channels =
   | 'resolveRemotePlaybackSource'
   | 'testSmbConnection'
   | 'getRemoteCacheUsage'
-  | 'clearRemoteCache';
+  | 'clearRemoteCache'
+  | 'refreshRemoteVideos';
 
 contextBridge.exposeInMainWorld('electron', {
   ipcRenderer: {
@@ -310,6 +311,10 @@ contextBridge.exposeInMainWorld('electron', {
 
     clearRemoteCache(): Promise<void> {
       return ipcRenderer.invoke('clearRemoteCache');
+    },
+
+    refreshRemoteVideos(): Promise<void> {
+      return ipcRenderer.invoke('refreshRemoteVideos');
     },
   },
 });

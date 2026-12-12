@@ -1060,6 +1060,14 @@ const CloudSettings = (props: IProps) => {
               <Button variant="outline" onClick={handleTestSmbConnection}>
                 {getLocalePhrase(language, Phrase.RemoteTestConnectionButton)}
               </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void ipc.refreshRemoteVideos();
+                }}
+              >
+                <RefreshCcw size={16} />
+              </Button>
             </div>
             {smbTestResult && (
               <span
@@ -1099,8 +1107,7 @@ const CloudSettings = (props: IProps) => {
                 if (
                   /^\d+$/.test(raw.trim()) &&
                   Number.isSafeInteger(parsed) &&
-                  parsed >= 15 &&
-                  parsed <= 3600
+                  (parsed === 0 || (parsed >= 15 && parsed <= 3600))
                 ) {
                   setConfigValue('remotePollIntervalSec', parsed);
                   setConfig((prev) => ({
@@ -1111,11 +1118,14 @@ const CloudSettings = (props: IProps) => {
               }}
               onBlur={() => {
                 const parsed = parseInt(innerPollSec.trim(), 10);
-                if (!Number.isSafeInteger(parsed) || parsed < 15) {
+                if (
+                  !Number.isSafeInteger(parsed) ||
+                  (parsed !== 0 && parsed < 15)
+                ) {
                   setInnerPollSec(String(config.remotePollIntervalSec));
                   return;
                 }
-                const clamped = Math.min(3600, parsed);
+                const clamped = parsed === 0 ? 0 : Math.min(3600, parsed);
                 setInnerPollSec(String(clamped));
                 setConfigValue('remotePollIntervalSec', clamped);
                 setConfig((prev) => ({

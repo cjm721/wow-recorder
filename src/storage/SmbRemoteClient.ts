@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { app } from 'electron';
+import { app, powerMonitor } from 'electron';
 import { CloudStatus, Metadata, RendererVideo } from 'main/types';
 import { convertKoreanVideoCategory } from 'main/util';
 import { send } from 'main/main';
@@ -130,6 +130,12 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private limit = 0;
   private storageLimitEnabled = false;
   private pollTimer: NodeJS.Timeout | null = null;
+  private retryTimer: NodeJS.Timeout | null = null;
+  private watchDebounceTimer: NodeJS.Timeout | null = null;
+  private watchRearmTimer: NodeJS.Timeout | null = null;
+  private shareWatcher: fs.FSWatcher | null = null;
+  private refreshInFlight: Promise<void> | null = null;
+  private refreshQueued = false;
   private lastError: string | undefined;
   private configureSeq = 0;
 
@@ -147,6 +153,13 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     this.metadataCache = new RemoteMetadataCache(
       path.join(userDataDir, 'smb-metadata-cache.json'),
     );
+
+    powerMonitor?.on?.('resume', () => {
+      if (!this.enabled) return;
+      console.info('[SmbRemoteClient] System resumed, refreshing SMB share');
+      this.startWatching();
+      void this.refreshVideos();
+    });
   }
 
   public async ready(): Promise<boolean> {
@@ -159,6 +172,26 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       this.pollTimer = null;
     }
 
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+
+    if (this.watchDebounceTimer) {
+      clearTimeout(this.watchDebounceTimer);
+      this.watchDebounceTimer = null;
+    }
+
+    if (this.watchRearmTimer) {
+      clearTimeout(this.watchRearmTimer);
+      this.watchRearmTimer = null;
+    }
+
+    if (this.shareWatcher) {
+      this.shareWatcher.close();
+      this.shareWatcher = null;
+    }
+
     this.enabled = false;
     this.authenticated = false;
     this.authorized = false;
@@ -168,6 +201,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     this.usage = 0;
     this.limit = 0;
     this.lastError = undefined;
+    this.refreshQueued = false;
     this.knownEntries.clear();
   }
 
@@ -185,26 +219,38 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     getSharedViewCache().resetLoadedState();
 
     if (!this.enabled) {
+      console.info('[SmbRemoteClient] SMB remote storage disabled');
       await this.refreshStatus();
       return;
     }
 
     if (!this.remotePath) {
       this.lastError = 'SMB share path is not configured';
+      console.warn('[SmbRemoteClient]', this.lastError);
       await this.refreshStatus();
       return;
     }
 
-    const probe = await this.probeShare(this.remotePath);
+    console.info('[SmbRemoteClient] Probing share:', this.remotePath);
+    const probe = await this.probeShareWithTimeout(this.remotePath, 10000);
 
     if (seq !== this.configureSeq) {
       return;
     }
 
+    console.info('[SmbRemoteClient] Probe result:', probe);
+
     if (!probe.readable) {
       this.lastError = probe.error || 'SMB share path is unreachable';
       console.warn('[SmbRemoteClient] Share check failed:', this.lastError);
       await this.refreshStatus();
+
+      // Auto-retry in case VPN/Tailscale or SMB server wasn't ready at boot.
+      this.retryTimer = setTimeout(() => {
+        if (this.enabled && seq === this.configureSeq) {
+          void this.configure();
+        }
+      }, 30000);
       return;
     }
 
@@ -236,12 +282,120 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       return;
     }
 
-    const pollMs = Math.max(15, cfg.remotePollIntervalSec || 60) * 1000;
-    this.pollTimer = setInterval(() => {
-      this.refreshVideos().catch((err) =>
-        console.warn('[SmbRemoteClient] Poll refresh failed:', String(err)),
+    // Watch share via SMB2 CHANGE_NOTIFY (Win32 ReadDirectoryChangesW).
+    this.startWatching();
+
+    // Optional fallback safety-net poll (0 = pure CHANGE_NOTIFY).
+    if (cfg.remotePollIntervalSec > 0) {
+      const pollMs = Math.max(15, cfg.remotePollIntervalSec) * 1000;
+      this.pollTimer = setInterval(() => {
+        this.refreshVideos().catch((err) =>
+          console.warn('[SmbRemoteClient] Poll refresh failed:', String(err)),
+        );
+      }, pollMs);
+    }
+  }
+
+  private async probeShareWithTimeout(
+    targetPath: string,
+    timeoutMs: number,
+  ): Promise<{
+    readable: boolean;
+    writable: boolean;
+    error?: string;
+  }> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        this.probeShare(targetPath),
+        new Promise<{
+          readable: false;
+          writable: false;
+          error: string;
+        }>((resolve) => {
+          timer = setTimeout(() => {
+            resolve({
+              readable: false,
+              writable: false,
+              error: `SMB share check timed out after ${Math.round(timeoutMs / 1000)}s`,
+            });
+          }, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private startWatching(): void {
+    if (this.shareWatcher) {
+      this.shareWatcher.close();
+      this.shareWatcher = null;
+    }
+
+    if (!this.enabled || !this.remotePath) {
+      return;
+    }
+
+    try {
+      console.info(
+        '[SmbRemoteClient] Starting SMB CHANGE_NOTIFY watcher on:',
+        this.remotePath,
       );
-    }, pollMs);
+
+      this.shareWatcher = fs.watch(
+        this.remotePath,
+        { recursive: true },
+        (_eventType, filename) => {
+          const rel = filename ? String(filename) : '';
+          if (rel) {
+            const parts = rel.split(/[\\/]/);
+            if (parts.some((p) => isIgnoredEntry(p))) {
+              return;
+            }
+          }
+
+          if (this.watchDebounceTimer) {
+            clearTimeout(this.watchDebounceTimer);
+          }
+
+          this.watchDebounceTimer = setTimeout(() => {
+            console.info(
+              '[SmbRemoteClient] SMB change detected, refreshing:',
+              rel || '(root)',
+            );
+            this.refreshVideos().catch((err) =>
+              console.warn(
+                '[SmbRemoteClient] Watch refresh failed:',
+                String(err),
+              ),
+            );
+          }, 1000);
+        },
+      );
+
+      this.shareWatcher.on('error', (err) => {
+        console.warn(
+          '[SmbRemoteClient] CHANGE_NOTIFY watcher error, will re-arm:',
+          String(err),
+        );
+        if (this.shareWatcher) {
+          this.shareWatcher.close();
+          this.shareWatcher = null;
+        }
+        if (this.enabled && !this.watchRearmTimer) {
+          this.watchRearmTimer = setTimeout(() => {
+            this.watchRearmTimer = null;
+            this.startWatching();
+          }, 10000);
+        }
+      });
+    } catch (err) {
+      console.warn(
+        '[SmbRemoteClient] Failed starting CHANGE_NOTIFY watcher:',
+        String(err),
+      );
+    }
   }
 
   /**
@@ -338,9 +492,26 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   }
 
   public async refreshVideos(): Promise<void> {
-    const videos = await this.getVideos();
-    send('setCloudVideos', videos);
-    await this.refreshStatus();
+    if (this.refreshInFlight) {
+      this.refreshQueued = true;
+      return this.refreshInFlight;
+    }
+
+    this.refreshInFlight = (async () => {
+      try {
+        const videos = await this.getVideos();
+        send('setCloudVideos', videos);
+        await this.refreshStatus();
+      } finally {
+        this.refreshInFlight = null;
+        if (this.refreshQueued) {
+          this.refreshQueued = false;
+          void this.refreshVideos();
+        }
+      }
+    })();
+
+    return this.refreshInFlight;
   }
 
   private async getVideos(): Promise<RendererVideo[]> {
@@ -453,18 +624,40 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         withFileTypes: true,
       });
 
-      rootDirents.forEach((dirent) => {
-        if (dirent.isDirectory() && !isIgnoredEntry(dirent.name)) {
+      for (const dirent of rootDirents) {
+        if (isIgnoredEntry(dirent.name)) {
+          continue;
+        }
+
+        let isDir = dirent.isDirectory();
+        if (!isDir && dirent.isSymbolicLink()) {
+          try {
+            const targetStat = await fs.promises.stat(
+              path.join(this.remotePath, dirent.name),
+            );
+            isDir = targetStat.isDirectory();
+          } catch {
+            isDir = false;
+          }
+        }
+
+        if (isDir) {
           candidateDirs.push({
             dir: path.join(this.remotePath, dirent.name),
             prefix: dirent.name,
           });
         }
-      });
+      }
     } catch (error) {
       console.error('[SmbRemoteClient] Failed listing root share:', error);
       return [];
     }
+
+    console.info(
+      '[SmbRemoteClient] Scanning',
+      candidateDirs.length,
+      'share folder(s)',
+    );
 
     const rawPairs: Array<{
       remoteKey: string;

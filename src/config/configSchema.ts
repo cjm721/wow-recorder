@@ -502,8 +502,8 @@ export const configSchema = {
   remotePollIntervalSec: {
     description: Phrase.RemotePollIntervalDescription,
     type: 'integer',
-    default: 60,
-    minimum: 15,
+    default: 0,
+    minimum: 0,
     maximum: 3600,
   },
   remoteCacheEnabled: {

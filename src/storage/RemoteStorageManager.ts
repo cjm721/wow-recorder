@@ -173,5 +173,9 @@ export default class RemoteStorageManager {
     ipcMain.handle('clearRemoteCache', async () => {
       await getSharedViewCache().clearCache();
     });
+
+    ipcMain.handle('refreshRemoteVideos', async () => {
+      await this.activeClient.refreshVideos();
+    });
   }
 }

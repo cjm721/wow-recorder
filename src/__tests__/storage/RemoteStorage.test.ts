@@ -56,6 +56,9 @@ jest.mock('electron', () => ({
     on: jest.fn(),
     handle: jest.fn(),
   },
+  powerMonitor: {
+    on: jest.fn(),
+  },
   clipboard: {
     writeText: jest.fn(),
   },
@@ -182,7 +185,7 @@ describe('SmbRemoteClient', () => {
       smbRemotePath: shareDir,
       smbStorageLimit: false,
       smbMaxStorage: 100,
-      remotePollIntervalSec: 60,
+      remotePollIntervalSec: 0,
       remoteCacheEnabled: true,
       remoteCachePath: cacheDir,
       remoteCacheMaxStorage: 10,
@@ -276,6 +279,24 @@ describe('SmbRemoteClient', () => {
       .pop()!.args[0] as RendererVideo[];
     expect(afterDelete).toHaveLength(1);
     expect(afterDelete[0].player?._name).toBe('Teammate');
+
+    // Verify SMB CHANGE_NOTIFY (fs.watch) detects a newly added teammate video with poll=0.
+    const lateDir = path.join(shareDir, 'LateRaider-cafe1234');
+    await fs.promises.mkdir(lateDir, { recursive: true });
+    await fs.promises.writeFile(
+      path.join(lateDir, '2026-12-12 20-05-00 - Boss (Kill).mp4'),
+      Buffer.alloc(512, 3),
+    );
+    await fs.promises.writeFile(
+      path.join(lateDir, '2026-12-12 20-05-00 - Boss (Kill).json'),
+      JSON.stringify(makeSampleMetadata('LateRaider', 'Player-3333')),
+    );
+
+    await new Promise((r) => setTimeout(r, 1500));
+    const afterWatch = sentMessages
+      .filter((m) => m.channel === 'setCloudVideos')
+      .pop()!.args[0] as RendererVideo[];
+    expect(afterWatch.some((v) => v.player?._name === 'LateRaider')).toBe(true);
 
     client.dispose();
   });
