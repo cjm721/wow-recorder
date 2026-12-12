@@ -114,30 +114,33 @@ const CloudSettings = (props: IProps) => {
       return;
     }
 
+    setConfigValues({
+      cloudProvider: config.cloudProvider,
+      cloudStorage: config.cloudStorage,
+      cloudAccountName: config.cloudAccountName,
+      cloudAccountPassword: config.cloudAccountPassword,
+      cloudGuildName: config.cloudGuildName,
+      cloudUpload: config.cloudUpload,
+      smbRemotePath: config.smbRemotePath,
+      smbStorageLimit: config.smbStorageLimit,
+      smbMaxStorage: config.smbMaxStorage,
+      remotePollIntervalSec: config.remotePollIntervalSec,
+      remoteCacheEnabled: config.remoteCacheEnabled,
+      remoteCachePath: config.remoteCachePath,
+      remoteCacheMaxStorage: config.remoteCacheMaxStorage,
+    });
+
     if (debounceTimer) {
       clearTimeout(debounceTimer);
     }
 
     debounceTimer = setTimeout(() => {
-      setConfigValues({
-        cloudProvider: config.cloudProvider,
-        cloudStorage: config.cloudStorage,
-        cloudAccountName: config.cloudAccountName,
-        cloudAccountPassword: config.cloudAccountPassword,
-        cloudGuildName: config.cloudGuildName,
-        cloudUpload: config.cloudUpload,
-        smbRemotePath: config.smbRemotePath,
-        smbStorageLimit: config.smbStorageLimit,
-        smbMaxStorage: config.smbMaxStorage,
-        remotePollIntervalSec: config.remotePollIntervalSec,
-        remoteCacheEnabled: config.remoteCacheEnabled,
-        remoteCachePath: config.remoteCachePath,
-        remoteCacheMaxStorage: config.remoteCacheMaxStorage,
-      });
-
       ipc.reconfigureCloud();
 
-      if (!config.cloudStorage || config.cloudProvider !== 'wcr') {
+      if (
+        (!config.cloudStorage || config.cloudProvider !== 'wcr') &&
+        config.chatOverlayOwnImage
+      ) {
         // If the user has disabled cloud storage or switched away from WCR Cloud,
         // disable custom WCR image overlays and reconfigure.
         setConfig((prev) => ({ ...prev, chatOverlayOwnImage: false }));
@@ -159,6 +162,7 @@ const CloudSettings = (props: IProps) => {
     config.remoteCacheEnabled,
     config.remoteCachePath,
     config.remoteCacheMaxStorage,
+    config.chatOverlayOwnImage,
     setConfig,
   ]);
 
@@ -1074,7 +1078,23 @@ const CloudSettings = (props: IProps) => {
               name="remotePollIntervalSec"
               type="numeric"
               value={innerPollSec}
-              onChange={(e) => setInnerPollSec(e.target.value)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setInnerPollSec(raw);
+                const parsed = parseInt(raw.trim(), 10);
+                if (
+                  /^\d+$/.test(raw.trim()) &&
+                  Number.isSafeInteger(parsed) &&
+                  parsed >= 15 &&
+                  parsed <= 3600
+                ) {
+                  setConfigValue('remotePollIntervalSec', parsed);
+                  setConfig((prev) => ({
+                    ...prev,
+                    remotePollIntervalSec: parsed,
+                  }));
+                }
+              }}
               onBlur={() => {
                 const parsed = parseInt(innerPollSec.trim(), 10);
                 if (!Number.isSafeInteger(parsed) || parsed < 15) {
@@ -1083,6 +1103,7 @@ const CloudSettings = (props: IProps) => {
                 }
                 const clamped = Math.min(3600, parsed);
                 setInnerPollSec(String(clamped));
+                setConfigValue('remotePollIntervalSec', clamped);
                 setConfig((prev) => ({
                   ...prev,
                   remotePollIntervalSec: clamped,
@@ -1112,13 +1133,26 @@ const CloudSettings = (props: IProps) => {
                 name="smbMaxStorage"
                 type="numeric"
                 value={innerSmbMaxStorage}
-                onChange={(e) => setInnerSmbMaxStorage(e.target.value)}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setInnerSmbMaxStorage(raw);
+                  const parsed = parseInt(raw.trim(), 10);
+                  if (
+                    /^\d+$/.test(raw.trim()) &&
+                    Number.isSafeInteger(parsed) &&
+                    parsed >= 1
+                  ) {
+                    setConfigValue('smbMaxStorage', parsed);
+                    setConfig((prev) => ({ ...prev, smbMaxStorage: parsed }));
+                  }
+                }}
                 onBlur={() => {
                   const parsed = parseInt(innerSmbMaxStorage.trim(), 10);
                   if (!Number.isSafeInteger(parsed) || parsed < 1) {
                     setInnerSmbMaxStorage(String(config.smbMaxStorage));
                     return;
                   }
+                  setConfigValue('smbMaxStorage', parsed);
                   setConfig((prev) => ({ ...prev, smbMaxStorage: parsed }));
                 }}
               />
@@ -1208,7 +1242,22 @@ const CloudSettings = (props: IProps) => {
                   name="remoteCacheMaxStorage"
                   type="numeric"
                   value={innerCacheMaxStorage}
-                  onChange={(e) => setInnerCacheMaxStorage(e.target.value)}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setInnerCacheMaxStorage(raw);
+                    const parsed = parseInt(raw.trim(), 10);
+                    if (
+                      /^\d+$/.test(raw.trim()) &&
+                      Number.isSafeInteger(parsed) &&
+                      parsed >= 1
+                    ) {
+                      setConfigValue('remoteCacheMaxStorage', parsed);
+                      setConfig((prev) => ({
+                        ...prev,
+                        remoteCacheMaxStorage: parsed,
+                      }));
+                    }
+                  }}
                   onBlur={() => {
                     const parsed = parseInt(innerCacheMaxStorage.trim(), 10);
                     if (!Number.isSafeInteger(parsed) || parsed < 1) {
@@ -1217,6 +1266,7 @@ const CloudSettings = (props: IProps) => {
                       );
                       return;
                     }
+                    setConfigValue('remoteCacheMaxStorage', parsed);
                     setConfig((prev) => ({
                       ...prev,
                       remoteCacheMaxStorage: parsed,
