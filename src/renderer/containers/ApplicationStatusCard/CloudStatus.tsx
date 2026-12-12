@@ -86,6 +86,38 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
         </p>
       </div>
     );
+  } else if (cloudStatus.provider === 'smb') {
+    if (!cloudStatus.authenticated || !cloudStatus.authorized) {
+      variant = 'error';
+      status = getLocalePhrase(language, Phrase.StatusTitleNotAuthorized);
+
+      description = (
+        <div className="flex flex-col gap-y-2">
+          <h2 className="text-sm font-semibold">{status}</h2>
+          <Separator className="my-1" />
+          <p className="text-xs text-popover-foreground/60">
+            {cloudStatus.error ||
+              getLocalePhrase(language, Phrase.StatusDescrInvalidPath)}
+          </p>
+        </div>
+      );
+    } else {
+      variant =
+        cloudState.queuedDownloads > 0 || cloudState.queuedUploads > 0
+          ? 'active'
+          : 'connected';
+      status = getLocalePhrase(language, Phrase.StatusTitleConnected);
+
+      description = (
+        <div className="flex flex-col gap-y-2">
+          <h2 className="text-sm font-semibold">{status}</h2>
+          <Separator className="my-1" />
+          <p className="text-xs text-popover-foreground/60 break-all">
+            {cloudStatus.guild}
+          </p>
+        </div>
+      );
+    }
   } else if (!cloudStatus.authenticated) {
     variant = 'error';
     status = getLocalePhrase(language, Phrase.StatusTitleNotAuthenticated);
@@ -188,7 +220,12 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
           />
           <div className="ml-4 mr-1 py-2 font-sans flex flex-col justify-around">
             <span className="text-foreground-lighter font-bold text-xs drop-shadow-sm opacity-60 hover:text-foreground-lighter">
-              {getLocalePhrase(language, Phrase.StatusTitlePro)}
+              {getLocalePhrase(
+                language,
+                cloudStatus.provider === 'smb'
+                  ? Phrase.StatusTitleSmb
+                  : Phrase.StatusTitlePro,
+              )}
             </span>
 
             <span className="text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground whitespace-nowrap overflow-hidden text-ellipsis">

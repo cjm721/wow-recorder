@@ -248,6 +248,15 @@ const CategoryPage = (props: IProps) => {
   }, [playerHeightRef]);
 
   const renderChat = (video: RendererVideo | undefined) => {
+    if (appState.cloudStatus.provider !== 'wcr') {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center text-foreground text-sm font-bold text-center px-6">
+          <Cloud size={35} className="mb-2" />
+          {getLocalePhrase(language, Phrase.ChatNotSupportedForProvider)}
+        </div>
+      );
+    }
+
     if (!video) {
       return (
         <div className="flex-1 flex flex-col items-center justify-center text-foreground text-sm font-bold">

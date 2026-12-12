@@ -73,7 +73,9 @@ const KillVideoSourceTimeline = (props: SourceTimelineProps) => {
 
   const videoSrc = useMemo(() => {
     const src = activeSegment.video.videoSource;
-    return src.startsWith('https://') ? src : `vod://wcr/${src}`;
+    return /^https?:\/\//i.test(src)
+      ? src
+      : `vod://wcr/?path=${encodeURIComponent(src)}`;
   }, [activeSegment]);
 
   // Seek the preview video when the playhead is moved manually.

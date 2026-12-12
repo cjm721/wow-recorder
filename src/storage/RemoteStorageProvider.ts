@@ -1,0 +1,58 @@
+import {
+  CloudMetadata,
+  CloudProvider,
+  Metadata,
+  RendererVideo,
+} from 'main/types';
+import StorageClient from './StorageClient';
+
+/**
+ * Extended storage client interface for remote backends (WCR Cloud, SMB, S3).
+ * Backends are mutually exclusive and selected via `cloudProvider` config.
+ */
+interface RemoteStorageProvider extends StorageClient {
+  readonly provider: CloudProvider;
+
+  /**
+   * Initialize or re-read configuration and refresh remote state/status.
+   */
+  configure(): Promise<void>;
+
+  /**
+   * Clean up timers, watchers, or open sockets when switching providers.
+   */
+  dispose(): void;
+
+  /**
+   * Upload a local MP4 file to the remote store.
+   */
+  putFile(
+    file: string,
+    rate?: number,
+    progressCallback?: (progress: number) => void,
+    metadata?: Metadata,
+  ): Promise<void>;
+
+  /**
+   * Commit metadata for an uploaded video to the remote store.
+   */
+  postVideo(metadata: CloudMetadata): Promise<void>;
+
+  /**
+   * Download a remote video to a target local directory (used by explicit Save/Download).
+   */
+  getAsFile(
+    key: string,
+    url: string,
+    dir: string,
+    progressCallback?: (progress: number) => void,
+  ): Promise<void>;
+
+  /**
+   * Resolve the playable source for a remote video, preferring any local cache hit
+   * and triggering background caching when configured.
+   */
+  resolvePlaybackSource(video: RendererVideo): Promise<string>;
+}
+
+export default RemoteStorageProvider;

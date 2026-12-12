@@ -6,7 +6,6 @@ import {
   CompleteMultiPartUploadRequestBody,
   CreateMultiPartUploadResponseBody,
   RendererVideo,
-  UploadQueueItem,
 } from 'main/types';
 import path from 'path';
 import { z } from 'zod';
@@ -24,10 +23,9 @@ import {
   convertKoreanVideoCategory,
   logAxiosError,
 } from 'main/util';
-import StorageClient from './StorageClient';
+import RemoteStorageProvider from './RemoteStorageProvider';
+import { getSharedViewCache } from './RemoteViewCache';
 import { getCloudConfig } from 'utils/configUtils';
-import { clipboard, ipcMain } from 'electron';
-import VideoProcessQueue from 'main/VideoProcessQueue';
 import { send } from 'main/main';
 import { VideoCategory } from 'types/VideoCategory';
 
@@ -50,7 +48,8 @@ const enum GuildMessages {
 /**
  * A client for retrieving resources from the cloud.
  */
-export default class CloudClient implements StorageClient {
+export default class CloudClient implements RemoteStorageProvider {
+  public readonly provider = 'wcr' as const;
   /**
    * Singleton instance.
    */
@@ -191,11 +190,13 @@ export default class CloudClient implements StorageClient {
    */
   private constructor() {
     console.info('[CloudClient] Creating cloud client');
-    this.setupListeners();
-    this.configure();
     this.startHeartbeatTimer();
     this.startReconnectTimer();
     this.startBatchTimer();
+  }
+
+  public dispose() {
+    this.reset();
   }
 
   /**
@@ -314,6 +315,7 @@ export default class CloudClient implements StorageClient {
    */
   public async refreshStatus() {
     const status: CloudStatus = {
+      provider: 'wcr',
       enabled: this.enabled,
       authenticated: this.authenticated,
       authorized: this.authorized,
@@ -468,13 +470,14 @@ export default class CloudClient implements StorageClient {
   /**
    * Login to the cloud store.
    */
-  private async configure() {
+  public async configure() {
     console.info('[CloudClient] Configuring cloud client');
     this.reset();
 
     const config = getCloudConfig();
 
     const {
+      cloudProvider,
       cloudStorage,
       cloudAccountName,
       cloudAccountPassword,
@@ -483,13 +486,14 @@ export default class CloudClient implements StorageClient {
     } = config;
 
     console.info('[CloudClient] Configure with:', {
+      cloudProvider,
       cloudStorage,
       cloudAccountName,
       cloudGuildName,
       cloudUpload,
     });
 
-    this.enabled = cloudStorage;
+    this.enabled = cloudStorage && cloudProvider === 'wcr';
 
     if (!this.enabled) {
       console.info('[CloudClient] Cloud storage is not enabled');
@@ -1242,72 +1246,52 @@ export default class CloudClient implements StorageClient {
    * Validate the response status. This is basically just default behaviour plus
    * a check for 401 status codes.
    */
+  public async resolvePlaybackSource(video: RendererVideo): Promise<string> {
+    const cfg = getCloudConfig();
+    if (!cfg.remoteCacheEnabled) {
+      return video.videoSource;
+    }
+
+    const cacheKey = `wcr:${video.videoName}`;
+    const viewCache = getSharedViewCache();
+    const cached = await viewCache.getCachedFilePath(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    viewCache
+      .ensureCached(cacheKey, async (partPath) => {
+        const response = await axios.get(video.videoSource, {
+          responseType: 'stream',
+        });
+        const writer = fs.createWriteStream(partPath);
+        await new Promise<void>((resolve, reject) => {
+          writer.on('finish', resolve);
+          writer.on('error', reject);
+          response.data.on('error', reject);
+          response.data.pipe(writer);
+        });
+      })
+      .then((savedPath) => {
+        console.info('[CloudClient] Cached viewed cloud video:', savedPath);
+      })
+      .catch((err) => {
+        console.warn(
+          '[CloudClient] Background view cache failed:',
+          video.videoName,
+          String(err),
+        );
+      });
+
+    return video.videoSource;
+  }
+
   private validateResponseStatus(status: number) {
     if (status === 401) {
       this.configure();
     }
 
     return status >= 200 && status < 300;
-  }
-
-  private setupListeners() {
-    ipcMain.on('reconfigureCloud', async () => {
-      console.info('[CloudClient] Reconfiguring cloud client');
-      this.configure();
-    });
-
-    ipcMain.handle('getShareableLink', async (_event, args) => {
-      const videoName = args[0];
-      const shareable = await this.getShareableLink(videoName);
-      clipboard.writeText(shareable);
-    });
-
-    ipcMain.on('deleteVideosCloud', async (_event, args) => {
-      const videos = args as RendererVideo[];
-      const toDelete = videos.filter((v) => v.cloud).map((v) => v.videoName);
-      if (toDelete.length < 1) return;
-      this.deleteVideos(toDelete);
-    });
-
-    // VideoButton event listeners.
-    ipcMain.on('videoButtonCloud', async (_event, args) => {
-      const ready = await this.ready();
-      const action = args[0] as string;
-
-      if (!ready) {
-        console.warn('[Manager] Cannot process event', action, args);
-        return;
-      }
-
-      if (action === 'protect') {
-        const protect = args[1] as boolean;
-        const videos = args[2] as RendererVideo[];
-        const cloud = videos.filter((v) => v.cloud);
-        const toProtect = cloud.map((v) => v.videoName);
-        if (toProtect.length < 1) return;
-        this.protectVideos(toProtect, protect);
-      }
-
-      if (action === 'tag') {
-        const tag = args[1] as string;
-        const videos = args[2] as RendererVideo[];
-        const cloud = videos.filter((v) => v.cloud);
-        const toTag = cloud.map((v) => v.videoName);
-        if (toTag.length < 1) return;
-        this.tagVideos(toTag, tag);
-      }
-
-      if (action === 'download') {
-        const video = args[1] as RendererVideo;
-        VideoProcessQueue.getInstance().queueDownload(video);
-      }
-
-      if (action === 'upload') {
-        const src = args[1] as string;
-        const item: UploadQueueItem = { path: src };
-        VideoProcessQueue.getInstance().queueUpload(item);
-      }
-    });
   }
 
   /**

@@ -279,6 +279,10 @@ type RendererVideo = Metadata & {
   // Used by frontend to uniquely identify a video, as videoName
   // is identical for a disk and cloud viewpoint.
   uniqueId: string;
+
+  // Relative key on custom remote storage providers (e.g. SMB/S3) to
+  // disambiguate same-timestamp recordings across multiple uploaders.
+  remoteKey?: string;
 };
 
 type RendererClip = RendererVideo & { category: VideoCategory.Clips };
@@ -476,12 +480,23 @@ type ObsAudioConfig = {
   pushToTalkModifiers: string;
 };
 
+type CloudProvider = 'wcr' | 'smb' | 's3';
+
 type CloudConfig = {
+  cloudProvider: CloudProvider;
   cloudStorage: boolean;
   cloudUpload: boolean;
   cloudAccountName: string;
   cloudAccountPassword: string;
   cloudGuildName: string;
+  smbRemotePath: string;
+  smbStorageLimit: boolean;
+  smbMaxStorage: number;
+  remotePollIntervalSec: number;
+  remoteCacheEnabled: boolean;
+  remoteCachePath: string;
+  remoteCacheMaxStorage: number;
+  remoteClientId: string;
 };
 
 enum DeathMarkers {
@@ -509,6 +524,7 @@ type SliderMark = {
 };
 
 type CloudStatus = {
+  provider: CloudProvider;
   enabled: boolean;
   authenticated: boolean;
   authorized: boolean;
@@ -520,6 +536,7 @@ type CloudStatus = {
   usage: number;
   limit: number;
   migrated: boolean;
+  error?: string;
 };
 
 type DiskStatus = {
@@ -751,6 +768,7 @@ export {
   ObsOverlayConfig,
   ObsAudioConfig,
   CloudConfig,
+  CloudProvider,
   DeathMarkers,
   VideoMarker,
   MarkerColors,

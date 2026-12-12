@@ -31,6 +31,7 @@ import AppUpdater from './AppUpdater';
 import MenuBuilder from './menu';
 import { Phrase } from 'localisation/phrases';
 import CloudClient from 'storage/CloudClient';
+import RemoteStorageManager from 'storage/RemoteStorageManager';
 import DiskClient from 'storage/DiskClient';
 import Poller from 'utils/Poller';
 import Recorder from './Recorder';
@@ -249,14 +250,14 @@ const createWindow = async () => {
     // refresh, otherwise the frontend will be in its default state
     // which may not reflect reality.
     const disk = DiskClient.getInstance();
-    const cloud = CloudClient.getInstance();
+    const remote = RemoteStorageManager.getInstance().getActiveClient();
 
     await Promise.all([
       manager.refreshStatus(),
       disk.refreshStatus(),
       disk.refreshVideos(),
-      cloud.refreshStatus(),
-      cloud.refreshVideos(),
+      remote.refreshStatus(),
+      remote.refreshVideos(),
     ]);
 
     manager.pushCombatLoggingStatus();
@@ -523,6 +524,7 @@ app.on('before-quit', () => {
   Poller.getInstance().stop();
   uIOhook.stop();
   Recorder.getInstance().shutdownOBS();
+  RemoteStorageManager.getInstance().getActiveClient().dispose();
 });
 
 /**

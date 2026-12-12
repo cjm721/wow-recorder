@@ -82,8 +82,9 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "aza547",
-      "repo": "wow-recorder"
+      "owner": "cjm721",
+      "repo": "wow-recorder",
+      "releaseType": "release"
     }
   },
   "jest": {

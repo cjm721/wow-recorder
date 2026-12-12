@@ -23,7 +23,7 @@ import {
   getOBSFormattedDate,
   getAudioTrackCount,
 } from './util';
-import CloudClient from '../storage/CloudClient';
+import RemoteStorageManager from '../storage/RemoteStorageManager';
 import { send } from './main';
 import ffmpeg from 'fluent-ffmpeg';
 import axios from 'axios';
@@ -272,7 +272,9 @@ export default class VideoProcessQueue {
 
       await writeMetadataFile(videoPath, data.metadata);
 
-      const readyToUpload = await CloudClient.getInstance().ready();
+      const readyToUpload = await RemoteStorageManager.getInstance()
+        .getActiveClient()
+        .ready();
       const upload = readyToUpload && shouldUpload(this.cfg, data.metadata);
 
       if (upload) {
@@ -312,16 +314,16 @@ export default class VideoProcessQueue {
       lastProgress = progress;
     };
 
-    const client = CloudClient.getInstance();
+    const client = RemoteStorageManager.getInstance().getActiveClient();
 
     try {
+      // Read metadata first so remote providers can organize/disambiguate keys.
+      const metadata = await getMetadataForVideo(item.path);
+
       // Upload the video first, this can take a bit of time, and don't want
       // to confuse the frontend by having metadata without video.
-      await client.putFile(item.path, rateLimit, progressCallback);
+      await client.putFile(item.path, rateLimit, progressCallback, metadata);
       progressCallback(100);
-
-      // Now add the metadata.
-      const metadata = await getMetadataForVideo(item.path);
 
       const cloudMetadata: CloudMetadata = {
         ...metadata,
@@ -384,7 +386,7 @@ export default class VideoProcessQueue {
       lastProgress = progress;
     };
 
-    const client = CloudClient.getInstance();
+    const client = RemoteStorageManager.getInstance().getActiveClient();
 
     try {
       await client.getAsFile(
@@ -471,7 +473,9 @@ export default class VideoProcessQueue {
       const metadata = buildKillVideoMetadata(baseMetadata, item.segments);
       await writeMetadataFile(videoPath, metadata);
 
-      const readyToUpload = await CloudClient.getInstance().ready();
+      const readyToUpload = await RemoteStorageManager.getInstance()
+        .getActiveClient()
+        .ready();
       const upload = readyToUpload && shouldUpload(this.cfg, metadata);
 
       if (upload) {

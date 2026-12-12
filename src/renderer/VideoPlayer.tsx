@@ -203,9 +203,14 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
 
   if (!instantReplay) {
     const videoName = videos[0].videoName;
+    const playerGuid = videos[0].player?._GUID;
     nameMatches = filteredState
       .flatMap((v) => [v, ...v.multiPov])
-      .filter((v) => v.videoName === videoName);
+      .filter(
+        (v) =>
+          v.videoName === videoName &&
+          (!playerGuid || !v.player?._GUID || v.player._GUID === playerGuid),
+      );
   }
 
   const cloudVideo = nameMatches.find((v) => v.cloud);
@@ -213,9 +218,41 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   const clippable =
     !multiPlayerMode && !instantReplay && !clipMode && !isClip(videos[0]);
 
+  const [resolvedRemoteSources, setResolvedRemoteSources] = useState<
+    Record<string, string>
+  >({});
+
+  useEffect(() => {
+    if (instantReplay) return;
+    let cancelled = false;
+
+    videos
+      .filter((rv) => rv.cloud)
+      .forEach((rv) => {
+        ipc
+          .resolveRemotePlaybackSource(rv)
+          .then((resolved) => {
+            if (cancelled || !resolved || resolved === rv.videoSource) {
+              return;
+            }
+            setResolvedRemoteSources((prev) => {
+              if (prev[rv.uniqueId] === resolved) {
+                return prev;
+              }
+              return { ...prev, [rv.uniqueId]: resolved };
+            });
+          })
+          .catch(() => {});
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [instantReplay, videos]);
+
   const srcs = instantReplay
     ? [instantReplay.path]
-    : videos.map((rv) => rv.videoSource);
+    : videos.map((rv) => resolvedRemoteSources[rv.uniqueId] || rv.videoSource);
 
   // Read and store the video player state of 'volume' and 'muted' so that we may
   // restore it when selecting a different video. This config gets stored as a
@@ -802,7 +839,9 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
       throw new Error('No player reference');
     }
 
-    let safe = src.startsWith('https://') ? src : `vod://wcr/${src}`;
+    let safe = /^https?:\/\//i.test(src)
+      ? src
+      : `vod://wcr/?path=${encodeURIComponent(src)}`;
     safe += timestamp.current;
 
     return (
@@ -1205,7 +1244,9 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     let disabled = false;
     let tooltip = getLocalePhrase(language, Phrase.ShareLinkButtonTooltip);
 
-    if (storageFilter === StorageFilter.DISK) {
+    if (appState.cloudStatus.provider !== 'wcr') {
+      disabled = true;
+    } else if (storageFilter === StorageFilter.DISK) {
       disabled = true;
       tooltip = getLocalePhrase(language, Phrase.DisabledDueToFilter);
     } else if (!cloudVideo) {
@@ -1360,7 +1401,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     setSpinner(true);
 
     player1.current.pause();
-    player1.current.src = `vod://wcr/${instantReplay.path}?${Date.now()}#t=${persistentProgressRef.current}`;
+    player1.current.src = `vod://wcr/?path=${encodeURIComponent(instantReplay.path)}&t=${Date.now()}#t=${persistentProgressRef.current}`;
     player1.current.load();
   };
 
