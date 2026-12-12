@@ -1003,6 +1003,20 @@ const CloudSettings = (props: IProps) => {
         ? getLocalePhrase(language, Phrase.RemoteTestConnectionSuccess)
         : getLocalePhrase(language, Phrase.RemoteTestConnectionReadOnly),
     });
+
+    // Immediately persist & reconfigure on successful test so Read/Write/Delete
+    // permissions and sidebar status update without waiting for debounce.
+    if (config.cloudStorage && config.cloudProvider === 'smb') {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+      }
+      setConfigValues({
+        cloudProvider: config.cloudProvider,
+        cloudStorage: config.cloudStorage,
+        smbRemotePath: config.smbRemotePath,
+      });
+      ipc.reconfigureCloud();
+    }
   };
 
   const getSmbFields = () => {

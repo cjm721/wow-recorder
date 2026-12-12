@@ -131,6 +131,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private storageLimitEnabled = false;
   private pollTimer: NodeJS.Timeout | null = null;
   private lastError: string | undefined;
+  private configureSeq = 0;
 
   /**
    * Maps remoteKey (or videoName fallback) -> full path for quick mutations.
@@ -171,6 +172,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   }
 
   public async configure(): Promise<void> {
+    const seq = ++this.configureSeq;
     console.info('[SmbRemoteClient] Configuring SMB remote client');
     this.dispose();
 
@@ -195,6 +197,10 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
 
     const probe = await this.probeShare(this.remotePath);
 
+    if (seq !== this.configureSeq) {
+      return;
+    }
+
     if (!probe.readable) {
       this.lastError = probe.error || 'SMB share path is unreachable';
       console.warn('[SmbRemoteClient] Share check failed:', this.lastError);
@@ -213,9 +219,22 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         'SMB share is read-only; upload disabled or unauthorized';
     }
 
-    await this.metadataCache.load();
-    await this.refreshVideos();
+    // Push resolved permissions/status immediately before scanning the share.
     await this.refreshStatus();
+
+    try {
+      await this.metadataCache.load();
+      if (seq !== this.configureSeq) {
+        return;
+      }
+      await this.refreshVideos();
+    } catch (error) {
+      console.error('[SmbRemoteClient] Initial video refresh failed:', error);
+    }
+
+    if (seq !== this.configureSeq) {
+      return;
+    }
 
     const pollMs = Math.max(15, cfg.remotePollIntervalSec || 60) * 1000;
     this.pollTimer = setInterval(() => {
