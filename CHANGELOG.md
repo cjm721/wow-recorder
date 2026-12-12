@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
-## [7.16.3] - 2026-12-12
+## [7.16.4] - 2026-12-12
 ### Changed
 - Restyle bulk modification dialogs (Tag, Lock, Delete) to be more natural.
 - Point `build.publish` to `cjm721/wow-recorder` and disable `signtoolOptions` for unsigned fork releases.
