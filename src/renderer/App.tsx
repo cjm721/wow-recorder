@@ -110,6 +110,7 @@ const WarcraftRecorder = () => {
 
     // The cloud storage status.
     cloudStatus: {
+      provider: config.cloudProvider || 'wcr',
       enabled: false,
       authenticated: false,
       authorized: false,

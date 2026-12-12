@@ -1,6 +1,11 @@
 import { Phrase } from 'localisation/phrases';
 import { defaultAudioTrack } from 'main/constants';
-import { AudioSource, AudioSourceType, CharacterFilter } from 'main/types';
+import {
+  AudioSource,
+  AudioSourceType,
+  CharacterFilter,
+  CloudProvider,
+} from 'main/types';
 
 export type ConfigurationSchema = {
   storagePath: string;
@@ -66,7 +71,16 @@ export type ConfigurationSchema = {
   raidOverrun: number;
   dungeonOverrun: number;
   cloudStorage: boolean;
+  cloudProvider: CloudProvider;
   cloudUpload: boolean;
+  smbRemotePath: string;
+  smbStorageLimit: boolean;
+  smbMaxStorage: number;
+  remotePollIntervalSec: number;
+  remoteCacheEnabled: boolean;
+  remoteCachePath: string;
+  remoteCacheMaxStorage: number;
+  remoteClientId: string;
   cloudUploadRetail: boolean;
   cloudUploadClassic: boolean;
   cloudUploadForever: boolean;
@@ -463,6 +477,55 @@ export const configSchema = {
     description: Phrase.CloudStorageDescription,
     type: 'boolean',
     default: false,
+  },
+  cloudProvider: {
+    description: Phrase.CloudProviderDescription,
+    type: 'string',
+    default: 'wcr',
+  },
+  smbRemotePath: {
+    description: Phrase.SmbRemotePathDescription,
+    type: 'string',
+    default: '',
+  },
+  smbStorageLimit: {
+    description: Phrase.SmbStorageLimitDescription,
+    type: 'boolean',
+    default: false,
+  },
+  smbMaxStorage: {
+    description: Phrase.SmbMaxStorageDescription,
+    type: 'integer',
+    default: 100,
+    minimum: 1,
+  },
+  remotePollIntervalSec: {
+    description: Phrase.RemotePollIntervalDescription,
+    type: 'integer',
+    default: 60,
+    minimum: 15,
+    maximum: 3600,
+  },
+  remoteCacheEnabled: {
+    description: Phrase.RemoteCacheEnabledDescription,
+    type: 'boolean',
+    default: true,
+  },
+  remoteCachePath: {
+    description: Phrase.RemoteCachePathDescription,
+    type: 'string',
+    default: '',
+  },
+  remoteCacheMaxStorage: {
+    description: Phrase.RemoteCacheMaxStorageDescription,
+    type: 'integer',
+    default: 20,
+    minimum: 1,
+  },
+  remoteClientId: {
+    description: Phrase.Unknown, // Internal unique client identifier for multi-user remote paths.
+    type: 'string',
+    default: '',
   },
   cloudUpload: {
     description: Phrase.CloudUploadDescription,

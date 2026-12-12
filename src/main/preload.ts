@@ -52,7 +52,11 @@ export type Channels =
   | 'reconfigureOverlay'
   | 'reconfigureCloud'
   | 'getSensibleEncoderDefault'
-  | 'refreshCloudGuilds';
+  | 'refreshCloudGuilds'
+  | 'resolveRemotePlaybackSource'
+  | 'testSmbConnection'
+  | 'getRemoteCacheUsage'
+  | 'clearRemoteCache';
 
 contextBridge.exposeInMainWorld('electron', {
   ipcRenderer: {
@@ -285,6 +289,27 @@ contextBridge.exposeInMainWorld('electron', {
 
     refreshDiskStatus() {
       ipcRenderer.send('refreshDiskStatus');
+    },
+
+    resolveRemotePlaybackSource(video: RendererVideo): Promise<string> {
+      return ipcRenderer.invoke('resolveRemotePlaybackSource', video);
+    },
+
+    testSmbConnection(targetPath: string): Promise<{
+      ok: boolean;
+      readable: boolean;
+      writable: boolean;
+      error?: string;
+    }> {
+      return ipcRenderer.invoke('testSmbConnection', targetPath);
+    },
+
+    getRemoteCacheUsage(): Promise<number> {
+      return ipcRenderer.invoke('getRemoteCacheUsage');
+    },
+
+    clearRemoteCache(): Promise<void> {
+      return ipcRenderer.invoke('clearRemoteCache');
     },
   },
 });

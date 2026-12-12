@@ -102,16 +102,12 @@ const getSortedFiles = async (
     .map((f) => path.join(dir, f));
 
   const mappedFileInfo: FileInfo[] = [];
+  const batchSize = 32;
 
-  for (let i = 0; i < files.length; i++) {
-    // This loop can take a bit of time so we're deliberately
-    // awaiting inside the loop to not induce a 1000ms periodic
-    // freeze on the frontend. Probably can do better here,
-    // suspect something in getFileInfo isn't as async as it could be.
-    // If that can be solved, then we can drop the await here and then
-    // do an await Promises.all() on the following line.
-
-    mappedFileInfo.push(await getFileInfo(files[i]));
+  for (let i = 0; i < files.length; i += batchSize) {
+    const batch = files.slice(i, i + batchSize);
+    const batchInfo = await Promise.all(batch.map((f) => getFileInfo(f)));
+    mappedFileInfo.push(...batchInfo);
   }
 
   if (sortDirection === FileSortDirection.NewestFirst) {
@@ -1084,16 +1080,17 @@ const logAxiosError = (msg: string, error: AxiosError) => {
   });
 };
 
+import { parseVodRequestPath } from './vodUrlUtils';
+
 /**
  * Custom protocol that enables the frontend to request MP4 files from disk.
  */
 const handleSafeVodRequest = async (request: Request) => {
   try {
-    const sliced = request.url.toString().slice('vod://wcr/'.length);
-    const requestUrl = decodeURIComponent(sliced);
+    const requestUrl = parseVodRequestPath(request.url.toString());
 
     if (!requestUrl) {
-      console.error('[Util] Bad URL:', requestUrl);
+      console.error('[Util] Bad URL:', request.url);
 
       return new Response('', {
         status: 400,
@@ -1101,10 +1098,7 @@ const handleSafeVodRequest = async (request: Request) => {
       });
     }
 
-    const filePath = Buffer.from(requestUrl)
-      .toString('utf-8')
-      .split('#')[0] // Remove any timestamps, the frontend handles those.
-      .split('?')[0]; // Instant replay uses a param as a cache buster.
+    const filePath = Buffer.from(requestUrl).toString('utf-8');
 
     if (!filePath.endsWith('.mp4')) {
       console.error('[Util] Not an MP4 file:', filePath);
@@ -1391,6 +1385,7 @@ export {
   isConfiguredHotKey,
   delayedDeleteVideo,
   logAxiosError,
+  parseVodRequestPath,
   handleSafeVodRequest,
   runFirstTimeSetupActionsObs,
   runFirstTimeSetupActionsNoObs,

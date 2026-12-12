@@ -5,10 +5,12 @@ import {
   ObsOverlayConfig,
   Metadata,
   CloudConfig,
+  CloudProvider,
   Flavour,
   AudioSource,
   CharacterFilter,
 } from 'main/types';
+import crypto from 'crypto';
 import path from 'path';
 import ConfigService from '../config/ConfigService';
 import {
@@ -298,13 +300,28 @@ const getOverlayConfig = (cfg: ConfigService): ObsOverlayConfig => {
 
 const getCloudConfig = (): CloudConfig => {
   const cfg = ConfigService.getInstance();
+  let remoteClientId = cfg.get<string>('remoteClientId');
+
+  if (!remoteClientId) {
+    remoteClientId = crypto.randomUUID().slice(0, 8);
+    cfg.set('remoteClientId', remoteClientId);
+  }
 
   return {
+    cloudProvider: (cfg.get<string>('cloudProvider') || 'wcr') as CloudProvider,
     cloudStorage: cfg.get<boolean>('cloudStorage'),
     cloudUpload: cfg.get<boolean>('cloudUpload'),
     cloudAccountName: cfg.get<string>('cloudAccountName'),
     cloudAccountPassword: cfg.get<string>('cloudAccountPassword'),
     cloudGuildName: cfg.get<string>('cloudGuildName'),
+    smbRemotePath: cfg.get<string>('smbRemotePath'),
+    smbStorageLimit: cfg.get<boolean>('smbStorageLimit'),
+    smbMaxStorage: cfg.get<number>('smbMaxStorage'),
+    remotePollIntervalSec: cfg.get<number>('remotePollIntervalSec'),
+    remoteCacheEnabled: cfg.get<boolean>('remoteCacheEnabled'),
+    remoteCachePath: cfg.get<string>('remoteCachePath'),
+    remoteCacheMaxStorage: cfg.get<number>('remoteCacheMaxStorage'),
+    remoteClientId,
   };
 };
 

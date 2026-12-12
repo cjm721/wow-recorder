@@ -3,12 +3,15 @@ import {
   AppState,
   Character,
   CharacterFilter,
+  CloudProvider,
   RendererVideo,
 } from 'main/types';
 import {
   Check,
   Cloud,
   Eraser,
+  FolderOpen,
+  HardDrive,
   Info,
   MonitorPlay,
   Pencil,
@@ -40,6 +43,7 @@ import {
   SetStateAction,
   useEffect,
   useRef,
+  useState,
 } from 'react';
 import { Button } from './components/Button/Button';
 import { classImages, specImages } from './images';
@@ -47,6 +51,7 @@ import {
   formatRealmNameForDisplay,
   getSpecClass,
   getWoWClassColor,
+  pathSelect,
 } from './rendererutils';
 import CharacterFilterDialog from './CharacterFilterDialog';
 
@@ -77,6 +82,31 @@ const CloudSettings = (props: IProps) => {
   const { language } = appState;
   const initialRender1 = useRef(true);
   const initialRender2 = useRef(true);
+  const [smbTestResult, setSmbTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [cacheUsageBytes, setCacheUsageBytes] = useState<number>(0);
+  const [innerPollSec, setInnerPollSec] = useState<string>(
+    String(config.remotePollIntervalSec),
+  );
+  const [innerSmbMaxStorage, setInnerSmbMaxStorage] = useState<string>(
+    String(config.smbMaxStorage),
+  );
+  const [innerCacheMaxStorage, setInnerCacheMaxStorage] = useState<string>(
+    String(config.remoteCacheMaxStorage),
+  );
+
+  const refreshCacheUsage = () => {
+    ipc
+      .getRemoteCacheUsage()
+      .then((bytes) => setCacheUsageBytes(bytes))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshCacheUsage();
+  }, [config.remoteCachePath, config.remoteCacheEnabled]);
 
   useEffect(() => {
     if (initialRender1.current) {
@@ -90,29 +120,45 @@ const CloudSettings = (props: IProps) => {
 
     debounceTimer = setTimeout(() => {
       setConfigValues({
+        cloudProvider: config.cloudProvider,
         cloudStorage: config.cloudStorage,
         cloudAccountName: config.cloudAccountName,
         cloudAccountPassword: config.cloudAccountPassword,
         cloudGuildName: config.cloudGuildName,
         cloudUpload: config.cloudUpload,
+        smbRemotePath: config.smbRemotePath,
+        smbStorageLimit: config.smbStorageLimit,
+        smbMaxStorage: config.smbMaxStorage,
+        remotePollIntervalSec: config.remotePollIntervalSec,
+        remoteCacheEnabled: config.remoteCacheEnabled,
+        remoteCachePath: config.remoteCachePath,
+        remoteCacheMaxStorage: config.remoteCacheMaxStorage,
       });
 
       ipc.reconfigureCloud();
 
-      if (!config.cloudStorage) {
-        // If the user has disabled cloud storage, also
-        // disable custom image overlays and reconfigure it.
+      if (!config.cloudStorage || config.cloudProvider !== 'wcr') {
+        // If the user has disabled cloud storage or switched away from WCR Cloud,
+        // disable custom WCR image overlays and reconfigure.
         setConfig((prev) => ({ ...prev, chatOverlayOwnImage: false }));
         setConfigValues({ chatOverlayOwnImage: false });
         ipc.reconfigureOverlay();
       }
-    }, 2000); // Want to be long enough that it doesn't trigger mid-typing.
+    }, 1000);
   }, [
+    config.cloudProvider,
     config.cloudStorage,
     config.cloudAccountName,
     config.cloudAccountPassword,
     config.cloudGuildName,
     config.cloudUpload,
+    config.smbRemotePath,
+    config.smbStorageLimit,
+    config.smbMaxStorage,
+    config.remotePollIntervalSec,
+    config.remoteCacheEnabled,
+    config.remoteCachePath,
+    config.remoteCacheMaxStorage,
     setConfig,
   ]);
 
@@ -753,10 +799,13 @@ const CloudSettings = (props: IProps) => {
   };
 
   const getCloudUsageBar = () => {
-    const { usage, limit } = appState.cloudStatus;
+    const { usage, limit, provider } = appState.cloudStatus;
     const usageGB = usage / 1024 ** 3;
     const limitGB = limit / 1024 ** 3;
-    const perc = Math.round((100 * usage) / limit);
+    const hasLimit = limit > 0;
+    const perc = hasLimit
+      ? Math.min(100, Math.round((100 * usage) / limit))
+      : 0;
 
     return (
       <div className="flex-col">
@@ -768,11 +817,17 @@ const CloudSettings = (props: IProps) => {
           <Tooltip
             content={getLocalePhrase(language, Phrase.CloudUsageDescription)}
           >
-            <Cloud size={24} className="text-foreground-lighter" />
+            {provider === 'smb' ? (
+              <HardDrive size={24} className="text-foreground-lighter" />
+            ) : (
+              <Cloud size={24} className="text-foreground-lighter" />
+            )}
           </Tooltip>
-          <Progress value={perc} className="h-3" />
+          {hasLimit && <Progress value={perc} className="h-3" />}
           <span className="text-[11px] text-foreground font-semibold whitespace-nowrap">
-            {Math.round(usageGB)}GB / {Math.round(limitGB)}GB
+            {hasLimit
+              ? `${usageGB.toFixed(1)}GB / ${Math.round(limitGB)}GB`
+              : `${usageGB.toFixed(1)}GB`}
           </span>
         </div>
       </div>
@@ -873,7 +928,328 @@ const CloudSettings = (props: IProps) => {
     );
   };
 
+  const setCloudProvider = (value: string) => {
+    setSmbTestResult(null);
+    setConfig((prevState) => ({
+      ...prevState,
+      cloudProvider: value as CloudProvider,
+    }));
+  };
+
+  const getProviderSelect = () => {
+    if (!config.cloudStorage) {
+      return <></>;
+    }
+
+    return (
+      <div className="flex flex-col w-1/4 min-w-60 max-w-80">
+        <Label htmlFor="cloudProvider" className="flex items-center">
+          {getLocalePhrase(language, Phrase.CloudProviderLabel)}
+          <Tooltip
+            content={getLocalePhrase(
+              language,
+              configSchema.cloudProvider.description,
+            )}
+            side="top"
+          >
+            <Info size={20} className="inline-flex ml-2" />
+          </Tooltip>
+        </Label>
+        <Select onValueChange={setCloudProvider} value={config.cloudProvider}>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="wcr">
+              {getLocalePhrase(language, Phrase.CloudProviderWcr)}
+            </SelectItem>
+            <SelectItem value="smb">
+              {getLocalePhrase(language, Phrase.CloudProviderSmb)}
+            </SelectItem>
+            <SelectItem value="s3" disabled>
+              {getLocalePhrase(language, Phrase.CloudProviderS3)}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  };
+
+  const browseSmbPath = async () => {
+    const selected = await pathSelect();
+    if (!selected) return;
+    setSmbTestResult(null);
+    setConfig((prev) => ({ ...prev, smbRemotePath: selected }));
+  };
+
+  const handleTestSmbConnection = async () => {
+    const res = await ipc.testSmbConnection(config.smbRemotePath);
+
+    if (!res.ok) {
+      setSmbTestResult({
+        ok: false,
+        message: `${getLocalePhrase(language, Phrase.RemoteTestConnectionFailed)}: ${res.error || ''}`,
+      });
+      return;
+    }
+
+    setSmbTestResult({
+      ok: true,
+      message: res.writable
+        ? getLocalePhrase(language, Phrase.RemoteTestConnectionSuccess)
+        : getLocalePhrase(language, Phrase.RemoteTestConnectionReadOnly),
+    });
+  };
+
+  const getSmbFields = () => {
+    if (!config.cloudStorage || config.cloudProvider !== 'smb') {
+      return <></>;
+    }
+
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-row gap-4 flex-wrap items-end">
+          <div className="flex flex-col w-1/2 min-w-80 max-w-[600px]">
+            <Label htmlFor="smbRemotePath" className="flex items-center">
+              {getLocalePhrase(language, Phrase.SmbRemotePathLabel)}
+              <Tooltip
+                content={getLocalePhrase(
+                  language,
+                  configSchema.smbRemotePath.description,
+                )}
+                side="top"
+              >
+                <Info size={20} className="inline-flex ml-2" />
+              </Tooltip>
+            </Label>
+            <div className="flex flex-row gap-x-2">
+              <Input
+                name="smbRemotePath"
+                value={config.smbRemotePath}
+                onChange={(e) => {
+                  setSmbTestResult(null);
+                  setConfig((prev) => ({
+                    ...prev,
+                    smbRemotePath: e.target.value,
+                  }));
+                }}
+                placeholder="\\\\server\\share\\wow-recorder"
+                spellCheck={false}
+              />
+              <Button variant="outline" onClick={browseSmbPath}>
+                <FolderOpen size={18} />
+              </Button>
+              <Button variant="outline" onClick={handleTestSmbConnection}>
+                {getLocalePhrase(language, Phrase.RemoteTestConnectionButton)}
+              </Button>
+            </div>
+            {smbTestResult && (
+              <span
+                className={`text-xs font-semibold mt-1 ${
+                  smbTestResult.ok ? 'text-green-500' : 'text-error'
+                }`}
+              >
+                {smbTestResult.message}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col w-1/6 min-w-40 max-w-52">
+            <Label
+              htmlFor="remotePollIntervalSec"
+              className="flex items-center"
+            >
+              {getLocalePhrase(language, Phrase.RemotePollIntervalLabel)}
+              <Tooltip
+                content={getLocalePhrase(
+                  language,
+                  configSchema.remotePollIntervalSec.description,
+                )}
+                side="top"
+              >
+                <Info size={20} className="inline-flex ml-2" />
+              </Tooltip>
+            </Label>
+            <Input
+              name="remotePollIntervalSec"
+              type="numeric"
+              value={innerPollSec}
+              onChange={(e) => setInnerPollSec(e.target.value)}
+              onBlur={() => {
+                const parsed = parseInt(innerPollSec.trim(), 10);
+                if (!Number.isSafeInteger(parsed) || parsed < 15) {
+                  setInnerPollSec(String(config.remotePollIntervalSec));
+                  return;
+                }
+                const clamped = Math.min(3600, parsed);
+                setInnerPollSec(String(clamped));
+                setConfig((prev) => ({
+                  ...prev,
+                  remotePollIntervalSec: clamped,
+                }));
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-row gap-x-6 flex-wrap">
+          {getSwitchForm('smbStorageLimit', Phrase.SmbStorageLimitLabel)}
+          {config.smbStorageLimit && (
+            <div className="flex flex-col w-1/4 min-w-40 max-w-60">
+              <Label htmlFor="smbMaxStorage" className="flex items-center">
+                {getLocalePhrase(language, Phrase.SmbMaxStorageLabel)}
+                <Tooltip
+                  content={getLocalePhrase(
+                    language,
+                    configSchema.smbMaxStorage.description,
+                  )}
+                  side="top"
+                >
+                  <Info size={20} className="inline-flex ml-2" />
+                </Tooltip>
+              </Label>
+              <Input
+                name="smbMaxStorage"
+                type="numeric"
+                value={innerSmbMaxStorage}
+                onChange={(e) => setInnerSmbMaxStorage(e.target.value)}
+                onBlur={() => {
+                  const parsed = parseInt(innerSmbMaxStorage.trim(), 10);
+                  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+                    setInnerSmbMaxStorage(String(config.smbMaxStorage));
+                    return;
+                  }
+                  setConfig((prev) => ({ ...prev, smbMaxStorage: parsed }));
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const browseCachePath = async () => {
+    const selected = await pathSelect();
+    if (!selected) return;
+    setConfig((prev) => ({ ...prev, remoteCachePath: selected }));
+  };
+
+  const handleClearCache = async () => {
+    await ipc.clearRemoteCache();
+    refreshCacheUsage();
+  };
+
+  const getViewCacheSettings = () => {
+    const usageGb = (cacheUsageBytes / 1024 ** 3).toFixed(2);
+
+    return (
+      <div>
+        <CategoryHeading>
+          {getLocalePhrase(language, Phrase.RemoteCacheSettingsLabel)}
+        </CategoryHeading>
+        <Separator className="mt-2 mb-4" />
+        <div className="flex flex-row gap-6 flex-wrap items-end">
+          {getSwitchForm('remoteCacheEnabled', Phrase.RemoteCacheEnabledLabel)}
+
+          {config.remoteCacheEnabled && (
+            <>
+              <div className="flex flex-col w-1/3 min-w-64 max-w-96">
+                <Label htmlFor="remoteCachePath" className="flex items-center">
+                  {getLocalePhrase(language, Phrase.RemoteCachePathLabel)}
+                  <Tooltip
+                    content={getLocalePhrase(
+                      language,
+                      configSchema.remoteCachePath.description,
+                    )}
+                    side="top"
+                  >
+                    <Info size={20} className="inline-flex ml-2" />
+                  </Tooltip>
+                </Label>
+                <div className="flex flex-row gap-x-2">
+                  <Input
+                    name="remoteCachePath"
+                    value={config.remoteCachePath}
+                    onClick={browseCachePath}
+                    readOnly
+                    placeholder="Default app cache folder"
+                  />
+                  {config.remoteCachePath && (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        setConfig((prev) => ({ ...prev, remoteCachePath: '' }))
+                      }
+                    >
+                      <X size={16} />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col w-1/6 min-w-40 max-w-52">
+                <Label
+                  htmlFor="remoteCacheMaxStorage"
+                  className="flex items-center"
+                >
+                  {getLocalePhrase(language, Phrase.RemoteCacheMaxStorageLabel)}
+                  <Tooltip
+                    content={getLocalePhrase(
+                      language,
+                      configSchema.remoteCacheMaxStorage.description,
+                    )}
+                    side="top"
+                  >
+                    <Info size={20} className="inline-flex ml-2" />
+                  </Tooltip>
+                </Label>
+                <Input
+                  name="remoteCacheMaxStorage"
+                  type="numeric"
+                  value={innerCacheMaxStorage}
+                  onChange={(e) => setInnerCacheMaxStorage(e.target.value)}
+                  onBlur={() => {
+                    const parsed = parseInt(innerCacheMaxStorage.trim(), 10);
+                    if (!Number.isSafeInteger(parsed) || parsed < 1) {
+                      setInnerCacheMaxStorage(
+                        String(config.remoteCacheMaxStorage),
+                      );
+                      return;
+                    }
+                    setConfig((prev) => ({
+                      ...prev,
+                      remoteCacheMaxStorage: parsed,
+                    }));
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-row items-center gap-x-3 h-10">
+                <span className="text-xs text-foreground font-semibold whitespace-nowrap">
+                  {getLocalePhrase(language, Phrase.RemoteCacheUsageLabel)}:{' '}
+                  {usageGb} GB
+                </span>
+                <Button variant="outline" size="sm" onClick={handleClearCache}>
+                  {getLocalePhrase(language, Phrase.RemoteCacheClearButton)}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const getPossiblyHiddenFields = () => {
+    if (!config.cloudStorage) {
+      return <></>;
+    }
+
+    if (config.cloudProvider === 'smb') {
+      return getSmbFields();
+    }
+
     return (
       <>
         <div className="flex flex-row gap-4 flex-wrap">
@@ -1051,13 +1427,17 @@ const CloudSettings = (props: IProps) => {
 
   return (
     <div className="flex flex-col gap-y-4 flex-wrap">
-      <div className="flex flex-row">{getCloudSwitch()}</div>
+      <div className="flex flex-row gap-6 flex-wrap items-end">
+        {getCloudSwitch()}
+        {getProviderSelect()}
+      </div>
       {getPossiblyHiddenFields()}
 
       {config.cloudStorage && (
         <>
           {getCloudUsageBar()}
           {getCloudPermissions()}
+          {getViewCacheSettings()}
 
           <div>
             <CategoryHeading>

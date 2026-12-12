@@ -1,0 +1,166 @@
+import { clipboard, ipcMain } from 'electron';
+import { CloudProvider, RendererVideo, UploadQueueItem } from 'main/types';
+import VideoProcessQueue from 'main/VideoProcessQueue';
+import { getCloudConfig } from 'utils/configUtils';
+import CloudClient from './CloudClient';
+import { getSharedViewCache } from './RemoteViewCache';
+import RemoteStorageProvider from './RemoteStorageProvider';
+import SmbRemoteClient from './SmbRemoteClient';
+
+/**
+ * Coordinates the active mutually-exclusive remote storage provider
+ * (`wcr` | `smb` | `s3` future) and owns the shared remote IPC listeners.
+ */
+export default class RemoteStorageManager {
+  private static instance: RemoteStorageManager;
+
+  public static getInstance(): RemoteStorageManager {
+    if (!this.instance) {
+      this.instance = new this();
+    }
+    return this.instance;
+  }
+
+  private activeProvider: CloudProvider;
+  private activeClient: RemoteStorageProvider;
+
+  private constructor() {
+    console.info('[RemoteStorageManager] Initializing remote storage manager');
+    const cfg = getCloudConfig();
+    this.activeProvider = cfg.cloudProvider;
+    this.activeClient = this.resolveClient(this.activeProvider);
+    this.setupListeners();
+    void this.activeClient.configure();
+  }
+
+  private resolveClient(provider: CloudProvider): RemoteStorageProvider {
+    if (provider === 'smb') {
+      return SmbRemoteClient.getInstance();
+    }
+
+    // S3 support is planned for Phase 2; fall back cleanly to CloudClient if unset.
+    return CloudClient.getInstance();
+  }
+
+  public getActiveClient(): RemoteStorageProvider {
+    return this.activeClient;
+  }
+
+  public getActiveProvider(): CloudProvider {
+    return this.activeProvider;
+  }
+
+  public async reconfigure(): Promise<void> {
+    const cfg = getCloudConfig();
+    const nextProvider = cfg.cloudProvider;
+
+    if (nextProvider !== this.activeProvider) {
+      console.info(
+        '[RemoteStorageManager] Switching provider from',
+        this.activeProvider,
+        'to',
+        nextProvider,
+      );
+      this.activeClient.dispose();
+      this.activeProvider = nextProvider;
+      this.activeClient = this.resolveClient(nextProvider);
+    }
+
+    await this.activeClient.configure();
+  }
+
+  private setupListeners(): void {
+    ipcMain.on('reconfigureCloud', async () => {
+      console.info('[RemoteStorageManager] Reconfiguring remote storage');
+      await this.reconfigure();
+    });
+
+    ipcMain.handle('getShareableLink', async (_event, args) => {
+      if (this.activeProvider !== 'wcr') {
+        throw new Error('Shareable links are only supported on WCR Cloud');
+      }
+      const videoName = args[0] as string;
+      const shareable =
+        await CloudClient.getInstance().getShareableLink(videoName);
+      clipboard.writeText(shareable);
+    });
+
+    ipcMain.on('deleteVideosCloud', async (_event, args) => {
+      const videos = (args as RendererVideo[]).filter((v) => v.cloud);
+      if (videos.length < 1) return;
+
+      const identifiers =
+        this.activeProvider === 'wcr'
+          ? videos.map((v) => v.videoName)
+          : videos.map((v) => v.remoteKey || v.videoName);
+
+      this.activeClient.deleteVideos(identifiers);
+    });
+
+    ipcMain.on('videoButtonCloud', async (_event, args) => {
+      const client = this.activeClient;
+      const ready = await client.ready();
+      const action = args[0] as string;
+
+      if (!ready) {
+        console.warn('[RemoteStorageManager] Cannot process event', action);
+        return;
+      }
+
+      if (action === 'protect') {
+        const protect = args[1] as boolean;
+        const videos = (args[2] as RendererVideo[]).filter((v) => v.cloud);
+        const identifiers =
+          this.activeProvider === 'wcr'
+            ? videos.map((v) => v.videoName)
+            : videos.map((v) => v.remoteKey || v.videoName);
+        if (identifiers.length < 1) return;
+        client.protectVideos(identifiers, protect);
+      }
+
+      if (action === 'tag') {
+        const tag = args[1] as string;
+        const videos = (args[2] as RendererVideo[]).filter((v) => v.cloud);
+        const identifiers =
+          this.activeProvider === 'wcr'
+            ? videos.map((v) => v.videoName)
+            : videos.map((v) => v.remoteKey || v.videoName);
+        if (identifiers.length < 1) return;
+        client.tagVideos(identifiers, tag);
+      }
+
+      if (action === 'download') {
+        const video = args[1] as RendererVideo;
+        VideoProcessQueue.getInstance().queueDownload(video);
+      }
+
+      if (action === 'upload') {
+        const src = args[1] as string;
+        const item: UploadQueueItem = { path: src };
+        VideoProcessQueue.getInstance().queueUpload(item);
+      }
+    });
+
+    ipcMain.handle('resolveRemotePlaybackSource', async (_event, video) => {
+      const rv = video as RendererVideo;
+      if (!rv || !rv.cloud) {
+        return rv?.videoSource || '';
+      }
+      return this.activeClient.resolvePlaybackSource(rv);
+    });
+
+    ipcMain.handle('testSmbConnection', async (_event, targetPath) => {
+      return SmbRemoteClient.getInstance().testConnection(
+        String(targetPath || ''),
+      );
+    });
+
+    ipcMain.handle('getRemoteCacheUsage', async () => {
+      return getSharedViewCache().getUsage();
+    });
+
+    ipcMain.handle('clearRemoteCache', async () => {
+      await getSharedViewCache().clearCache();
+    });
+  }
+}

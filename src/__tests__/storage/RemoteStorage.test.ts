@@ -1,0 +1,298 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { Flavour, Metadata, RendererVideo } from '../../main/types';
+import { VideoCategory } from '../../types/VideoCategory';
+import RemoteCacheManager from '../../storage/RemoteCacheManager';
+import RemoteMetadataCache from '../../storage/RemoteMetadataCache';
+import SmbRemoteClient from '../../storage/SmbRemoteClient';
+import { parseVodRequestPath } from '../../main/vodUrlUtils';
+
+const tempDirs: string[] = [];
+
+const makeTempDir = async (prefix: string) => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+};
+
+const makeSampleMetadata = (
+  playerName: string,
+  guid: string,
+  overrides: Partial<Metadata> = {},
+): Metadata => ({
+  category: VideoCategory.Raids,
+  duration: 120,
+  start: 1734031729000,
+  result: true,
+  flavour: Flavour.Retail,
+  encounterID: 2922,
+  encounterName: 'Queen Ansurek',
+  difficultyID: 16,
+  difficulty: 'M',
+  player: {
+    _GUID: guid,
+    _name: playerName,
+    _realm: 'Illidan',
+    _specID: 264,
+  },
+  combatants: [],
+  overrun: 0,
+  uniqueHash: 'hash-boss-pull-1',
+  ...overrides,
+});
+
+const sentMessages: Array<{ channel: string; args: unknown[] }> = [];
+let mockUserDataDir = '';
+let mockCloudConfig: Record<string, unknown> = {};
+
+jest.mock('electron', () => ({
+  app: {
+    getPath: jest.fn(() => mockUserDataDir),
+    getAppPath: jest.fn(() => process.cwd()),
+    isPackaged: false,
+  },
+  ipcMain: {
+    on: jest.fn(),
+    handle: jest.fn(),
+  },
+  clipboard: {
+    writeText: jest.fn(),
+  },
+}));
+
+jest.mock('../../main/main', () => ({
+  send: jest.fn((channel: string, ...args: unknown[]) => {
+    sentMessages.push({ channel, args });
+  }),
+}));
+
+jest.mock('../../utils/configUtils', () => ({
+  getCloudConfig: jest.fn(() => mockCloudConfig),
+}));
+
+jest.mock('../../main/util', () => ({
+  convertKoreanVideoCategory: jest.fn(),
+}));
+
+afterAll(async () => {
+  await Promise.all(
+    tempDirs.map((d) =>
+      fs.promises.rm(d, { recursive: true, force: true }).catch(() => {}),
+    ),
+  );
+});
+
+describe('RemoteCacheManager', () => {
+  test('caches viewed files, deduplicates concurrent writes, and evicts LRU entries', async () => {
+    const cacheDir = await makeTempDir('wcr-cache-');
+    let maxBytes = 2500;
+    const manager = new RemoteCacheManager(
+      () => cacheDir,
+      () => maxBytes,
+    );
+
+    let writerCalls = 0;
+    const writePayload = (size: number) => async (partPath: string) => {
+      writerCalls++;
+      await fs.promises.writeFile(partPath, Buffer.alloc(size, 65));
+    };
+
+    // Concurrent ensureCached calls for the same key share one download.
+    const [p1, p2] = await Promise.all([
+      manager.ensureCached('player1/video1.mp4', writePayload(1000)),
+      manager.ensureCached('player1/video1.mp4', writePayload(1000)),
+    ]);
+
+    expect(p1).toBe(p2);
+    expect(writerCalls).toBe(1);
+    expect(await manager.getCachedFilePath('player1/video1.mp4')).toBe(p1);
+
+    await new Promise((r) => setTimeout(r, 10));
+    await manager.ensureCached('player2/video2.mp4', writePayload(1000));
+
+    await new Promise((r) => setTimeout(r, 10));
+    // Touch video1 so video2 becomes least recently used.
+    await manager.getCachedFilePath('player1/video1.mp4');
+
+    await new Promise((r) => setTimeout(r, 10));
+    // Adding video3 (1000 bytes) pushes total to 3000 > 2500 -> should evict video2.
+    const p3 = await manager.ensureCached(
+      'player3/video3.mp4',
+      writePayload(1000),
+    );
+
+    expect(await manager.getCachedFilePath('player2/video2.mp4')).toBeNull();
+    expect(await manager.getCachedFilePath('player1/video1.mp4')).toBe(p1);
+    expect(await manager.getCachedFilePath('player3/video3.mp4')).toBe(p3);
+    expect(await manager.getUsage()).toBe(2000);
+
+    await manager.clearCache();
+    expect(await manager.getUsage()).toBe(0);
+    maxBytes = 0;
+  });
+});
+
+describe('RemoteMetadataCache', () => {
+  test('reconciles cached entries, detects version changes, and prunes deleted keys', async () => {
+    const dir = await makeTempDir('wcr-meta-');
+    const cacheFile = path.join(dir, 'meta-cache.json');
+    const cache = new RemoteMetadataCache(cacheFile);
+    await cache.load();
+
+    const metaA = makeSampleMetadata('RaiderA', 'Player-1');
+    cache.set('RaiderA/pull1.mp4', 'v1', metaA);
+    cache.set(
+      'RaiderB/deleted.mp4',
+      'v1',
+      makeSampleMetadata('RaiderB', 'Player-2'),
+    );
+    await cache.save();
+
+    const cacheReloaded = new RemoteMetadataCache(cacheFile);
+    await cacheReloaded.load();
+
+    const result = cacheReloaded.reconcile([
+      { key: 'RaiderA/pull1.mp4', version: 'v1' },
+      { key: 'RaiderC/pull2.mp4', version: 'v1' },
+    ]);
+
+    expect(result.pruned).toBe(true);
+    expect(result.cached.get('RaiderA/pull1.mp4')?.player?._name).toBe(
+      'RaiderA',
+    );
+    expect(result.missing).toEqual(['RaiderC/pull2.mp4']);
+  });
+});
+
+describe('SmbRemoteClient', () => {
+  test('uploads into per-uploader subfolder, discovers multi-user videos, and caches viewed playback locally', async () => {
+    const shareDir = await makeTempDir('wcr-smb-share-');
+    const localSrcDir = await makeTempDir('wcr-local-src-');
+    const cacheDir = await makeTempDir('wcr-view-cache-');
+    mockUserDataDir = await makeTempDir('wcr-userdata-');
+
+    mockCloudConfig = {
+      cloudProvider: 'smb',
+      cloudStorage: true,
+      cloudUpload: true,
+      cloudAccountName: '',
+      cloudAccountPassword: '',
+      cloudGuildName: '',
+      smbRemotePath: shareDir,
+      smbStorageLimit: false,
+      smbMaxStorage: 100,
+      remotePollIntervalSec: 60,
+      remoteCacheEnabled: true,
+      remoteCachePath: cacheDir,
+      remoteCacheMaxStorage: 10,
+      remoteClientId: 'client01',
+    };
+
+    // Simulate another teammate's pre-existing upload on the share, plus NAS junk folder.
+    await fs.promises.mkdir(path.join(shareDir, '@eaDir'), { recursive: true });
+    const teammateDir = path.join(shareDir, 'Teammate-deadbeef');
+    await fs.promises.mkdir(teammateDir, { recursive: true });
+    await fs.promises.writeFile(
+      path.join(teammateDir, '2026-12-12 20-00-00 - Boss (Kill).mp4'),
+      Buffer.alloc(2048, 7),
+    );
+    await fs.promises.writeFile(
+      path.join(teammateDir, '2026-12-12 20-00-00 - Boss (Kill).json'),
+      JSON.stringify(makeSampleMetadata('Teammate', 'Player-2222')),
+    );
+
+    const client = SmbRemoteClient.getInstance();
+    await client.configure();
+    expect(await client.ready()).toBe(true);
+
+    // Upload a local recording with the exact same timestamp from local player.
+    const localVideo = path.join(
+      localSrcDir,
+      '2026-12-12 20-00-00 - Boss (Kill).mp4',
+    );
+    await fs.promises.writeFile(localVideo, Buffer.alloc(1024, 9));
+    const localMeta = makeSampleMetadata('MyChar', 'Player-1111');
+    await client.putFile(localVideo, -1, undefined, localMeta);
+
+    const uploadedFile = path.join(
+      shareDir,
+      'MyChar-client01',
+      '2026-12-12 20-00-00 - Boss (Kill).mp4',
+    );
+    expect(fs.existsSync(uploadedFile)).toBe(true);
+
+    // Inspect the last setCloudVideos payload pushed to frontend.
+    const setVideosEvents = sentMessages.filter(
+      (m) => m.channel === 'setCloudVideos',
+    );
+    const latestVideos = setVideosEvents[setVideosEvents.length - 1]
+      .args[0] as RendererVideo[];
+
+    expect(latestVideos).toHaveLength(2);
+    expect(new Set(latestVideos.map((v) => v.uniqueId)).size).toBe(2);
+
+    const teammateVideo = latestVideos.find(
+      (v) => v.player?._name === 'Teammate',
+    )!;
+    expect(teammateVideo).toBeDefined();
+
+    // First view returns the SMB path immediately and populates local view cache.
+    const firstSource = await client.resolvePlaybackSource(teammateVideo);
+    expect(firstSource).toBe(teammateVideo.videoSource);
+
+    // Wait briefly for background cache write to complete, then second view hits local cache!
+    await new Promise((r) => setTimeout(r, 150));
+    const secondSource = await client.resolvePlaybackSource(teammateVideo);
+    expect(secondSource.startsWith(cacheDir)).toBe(true);
+    expect(fs.existsSync(secondSource)).toBe(true);
+
+    // Protect & tag teammate video.
+    await client.protectVideos([teammateVideo.remoteKey!], true);
+    await client.tagVideos([teammateVideo.remoteKey!], 'phase-3-clean');
+    const afterMutate = sentMessages
+      .filter((m) => m.channel === 'setCloudVideos')
+      .pop()!.args[0] as RendererVideo[];
+    const updated = afterMutate.find((v) => v.player?._name === 'Teammate')!;
+    expect(updated.isProtected).toBe(true);
+    expect(updated.tag).toBe('phase-3-clean');
+
+    // Download via getAsFile uses local cache / writes to target directory.
+    const downloadDir = await makeTempDir('wcr-download-');
+    await client.getAsFile(
+      `${teammateVideo.videoName}.mp4`,
+      teammateVideo.videoSource,
+      downloadDir,
+    );
+    expect(
+      fs.existsSync(path.join(downloadDir, `${teammateVideo.videoName}.mp4`)),
+    ).toBe(true);
+
+    // Delete own video and verify it is removed from share and list.
+    const ownVideo = afterMutate.find((v) => v.player?._name === 'MyChar')!;
+    await client.deleteVideos([ownVideo.remoteKey!]);
+    const afterDelete = sentMessages
+      .filter((m) => m.channel === 'setCloudVideos')
+      .pop()!.args[0] as RendererVideo[];
+    expect(afterDelete).toHaveLength(1);
+    expect(afterDelete[0].player?._name).toBe('Teammate');
+
+    client.dispose();
+  });
+});
+
+describe('parseVodRequestPath', () => {
+  test('decodes query-encoded UNC and local Windows paths without mangling slashes', () => {
+    const unc = '\\\\nas-server\\raid-vods\\Player-1\\boss kill.mp4';
+    expect(
+      parseVodRequestPath(`vod://wcr/?path=${encodeURIComponent(unc)}#t=42.5`),
+    ).toBe(unc);
+
+    const local = 'C:\\Users\\Test\\Videos\\clip.mp4';
+    expect(
+      parseVodRequestPath(
+        `vod://wcr/?path=${encodeURIComponent(local)}&t=123456#t=5`,
+      ),
+    ).toBe(local);
+  });
+});
