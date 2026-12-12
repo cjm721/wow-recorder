@@ -248,19 +248,27 @@ const createWindow = async () => {
 
     // Important to refresh status and videos after a user triggered
     // refresh, otherwise the frontend will be in its default state
-    // which may not reflect reality.
+    // which may not reflect reality. Never block local DiskClient loading
+    // on a remote/SMB network share check.
     const disk = DiskClient.getInstance();
     const remoteManager = RemoteStorageManager.getInstance();
-    await remoteManager.waitForReady();
-    const remote = remoteManager.getActiveClient();
 
     await Promise.all([
       manager.refreshStatus(),
       disk.refreshStatus(),
       disk.refreshVideos(),
-      remote.refreshStatus(),
-      remote.refreshVideos(),
     ]);
+
+    void remoteManager
+      .waitForReady()
+      .then(async () => {
+        const remote = remoteManager.getActiveClient();
+        await remote.refreshStatus();
+        await remote.refreshVideos();
+      })
+      .catch((err) => {
+        console.warn('[Main] Remote startup refresh failed:', String(err));
+      });
 
     manager.pushCombatLoggingStatus();
   });

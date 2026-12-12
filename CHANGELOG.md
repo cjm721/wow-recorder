@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.7] - 2026-12-12
+### Added
+- Real-time SMB2 `CHANGE_NOTIFY` directory watcher (`fs.watch` recursive) with automatic re-arming on watcher error or OS resume, plus optional fallback polling (`0` = notifications only) and manual Refresh button.
+
+### Fixed
+- Removed blocking remote wait before local `DiskClient` startup refresh so local recordings load immediately even if SMB/Tailscale is offline at boot.
+- Added a 10-second timeout and 30-second auto-retry to SMB share probing, serialized refreshes, and symlink/junction folder traversal.
+
 ## [7.16.6] - 2026-12-12
 ### Fixed
 - Push SMB permissions/status immediately after probing the share, serialize remote reconfiguration, and trigger reconfiguration immediately on successful Test Connection.
