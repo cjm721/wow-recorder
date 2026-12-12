@@ -62,10 +62,7 @@
       "deleteAppDataOnUninstall": true
     },
     "win": {
-      "icon": "assets/icon.png",
-      "signtoolOptions": {
-        "certificateSubjectName": "Warcraft Recorder LTD"
-      },
+      "icon": "assets/icon.ico",
       "artifactName": "WarcraftRecorder-Setup-${version}.exe",
       "target": [
         "nsis"
