@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.3] - 2026-12-12
+### Changed
+- Restyle bulk modification dialogs (Tag, Lock, Delete) to be more natural.
+- Point `build.publish` to `cjm721/wow-recorder` and disable `signtoolOptions` for unsigned fork releases.
+
+### Added
+- Added mutually-exclusive **SMB Network Share** remote storage provider with asynchronous uploads, multi-user per-uploader directories, and metadata caching.
+- Added bounded LRU **Local View Cache** (`remoteCachePath`, `remoteCacheMaxStorage`) so viewed remote videos are cached locally for faster re-watches and scrubbing.
+- Added `vod://wcr/?path=...` query encoding to preserve Windows UNC paths (`\\server\share\...`).
+
+### Fixed
+
 ## [7.16.1] - 2026-12-12
 ### Added
 - [Issue 939](https://github.com/aza547/wow-recorder/issues/939) - Add Forever difficulty IDs so raids will show correctly instead of defaulting to 10N.
