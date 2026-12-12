@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.5] - 2026-12-12
+### Fixed
+- Fixed remote/SMB/view-cache settings (including Refresh Interval and Max View Cache) loading as `undefined` and failing to persist across restarts.
+
 ## [7.16.4] - 2026-12-12
 ### Changed
 - Restyle bulk modification dialogs (Tag, Lock, Delete) to be more natural.

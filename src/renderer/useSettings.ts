@@ -1,5 +1,5 @@
 import { ConfigurationSchema } from 'config/configSchema';
-import { AudioSource, CharacterFilter } from 'main/types';
+import { AudioSource, CharacterFilter, CloudProvider } from 'main/types';
 import * as React from 'react';
 
 export const getConfigValue = <T>(configKey: string): T => {
@@ -19,7 +19,7 @@ export const setConfigValues = (dict: { [key: string]: any }): void => {
 
 export const getSettings = (): ConfigurationSchema => {
   /* eslint-disable prettier/prettier */
-  const configValues = {
+  const configValues: ConfigurationSchema = {
     storagePath: getConfigValue<string>('storagePath'),
     bufferStoragePath: getConfigValue<string>('bufferStoragePath'),
     separateBufferPath: getConfigValue<boolean>('separateBufferPath'),
@@ -80,7 +80,16 @@ export const getSettings = (): ConfigurationSchema => {
     raidOverrun: getConfigValue<number>('raidOverrun'),
     dungeonOverrun: getConfigValue<number>('dungeonOverrun'),
     cloudStorage: getConfigValue<boolean>('cloudStorage'),
+    cloudProvider: getConfigValue<CloudProvider>('cloudProvider'),
     cloudUpload: getConfigValue<boolean>('cloudUpload'),
+    smbRemotePath: getConfigValue<string>('smbRemotePath'),
+    smbStorageLimit: getConfigValue<boolean>('smbStorageLimit'),
+    smbMaxStorage: getConfigValue<number>('smbMaxStorage'),
+    remotePollIntervalSec: getConfigValue<number>('remotePollIntervalSec'),
+    remoteCacheEnabled: getConfigValue<boolean>('remoteCacheEnabled'),
+    remoteCachePath: getConfigValue<string>('remoteCachePath'),
+    remoteCacheMaxStorage: getConfigValue<number>('remoteCacheMaxStorage'),
+    remoteClientId: getConfigValue<string>('remoteClientId'),
     cloudUploadRetail: getConfigValue<boolean>('cloudUploadRetail'),
     cloudUploadClassic: getConfigValue<boolean>('cloudUploadClassic'),
     cloudUploadRateLimit: getConfigValue<boolean>('cloudUploadRateLimit'),
