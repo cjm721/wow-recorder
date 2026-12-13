@@ -1,6 +1,6 @@
 import { Phrase } from 'localisation/phrases';
 import { getLocalePhrase } from 'localisation/translations';
-import { CloudDownload, CloudUpload } from 'lucide-react';
+import { CloudDownload, CloudUpload, Eye } from 'lucide-react';
 import { AppState, CloudState } from 'main/types';
 import { Dispatch, SetStateAction, useEffect, useState } from 'react';
 import {
@@ -67,7 +67,42 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
     };
   }, []);
 
+  const [now, setNow] = useState(() => Date.now());
+
+  const isSmbConnected =
+    cloudStatus.enabled &&
+    cloudStatus.provider === 'smb' &&
+    cloudStatus.authenticated &&
+    cloudStatus.authorized;
+
+  const pollIntervalMs = cloudStatus.pollIntervalMs ?? 0;
+  const nextPollAt = cloudStatus.nextPollAt;
+  const isPollTimerActive =
+    isSmbConnected && pollIntervalMs > 0 && typeof nextPollAt === 'number';
+
+  useEffect(() => {
+    if (!isPollTimerActive) {
+      return undefined;
+    }
+
+    const id = setInterval(() => {
+      setNow(Date.now());
+    }, 250);
+
+    return () => clearInterval(id);
+  }, [isPollTimerActive, nextPollAt]);
+
   const statusLightsClasses = 'w-1.5 h-full rounded-l-md rounded-r-none';
+
+  const remainingPollMs =
+    isPollTimerActive && nextPollAt !== undefined
+      ? Math.max(0, nextPollAt - now)
+      : 0;
+  const pollProgress =
+    isPollTimerActive && pollIntervalMs > 0
+      ? 1 - Math.min(1, remainingPollMs / pollIntervalMs)
+      : 0;
+  const remainingPollSec = Math.ceil(remainingPollMs / 1000);
 
   let status: string;
   let variant: StatusLightVariant;
@@ -110,6 +145,13 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
           : 'connected';
       status = getLocalePhrase(language, Phrase.StatusTitleConnected);
 
+      let fallbackStatusText = 'Inactive';
+      if (cloudStatus.loading) {
+        fallbackStatusText = 'Paused during scan';
+      } else if (isPollTimerActive) {
+        fallbackStatusText = `Active (${remainingPollSec}s / ${Math.round(pollIntervalMs / 1000)}s)`;
+      }
+
       description = (
         <div className="flex flex-col gap-y-2">
           <h2 className="text-sm font-semibold">{status}</h2>
@@ -117,6 +159,15 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
           <p className="text-xs text-popover-foreground/60 break-all">
             {cloudStatus.guild}
           </p>
+          <div className="text-xs text-popover-foreground/75 flex flex-col gap-y-0.5">
+            {cloudStatus.loading && (
+              <span>{cloudStatus.loadingText || 'Scanning share...'}</span>
+            )}
+            <span>
+              File watcher: {cloudStatus.watchActive ? 'Active' : 'Inactive'}
+            </span>
+            <span>Fallback timer: {fallbackStatusText}</span>
+          </div>
         </div>
       );
     }
@@ -208,6 +259,110 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
     );
   };
 
+  const renderBottomRow = () => {
+    const showWatch = isSmbConnected && Boolean(cloudStatus.watchActive);
+    const showScan = Boolean(cloudStatus.loading);
+    const showPoll = !showScan && isPollTimerActive;
+
+    if (!showWatch && !showPoll && !showScan) {
+      return null;
+    }
+
+    const radius = 7;
+    const circumference = 2 * Math.PI * radius;
+
+    const renderCircleIndicator = () => {
+      let progress = 0;
+      let strokeColor = 'hsl(var(--blue-accent))';
+      let titleText = '';
+      let label: string | null = null;
+      let spinning = false;
+      let transitionDuration = '200ms';
+
+      if (showScan) {
+        const hasDeterminate = typeof cloudStatus.loadingProgress === 'number';
+        progress = hasDeterminate
+          ? Math.max(0, Math.min(1, (cloudStatus.loadingProgress ?? 0) / 100))
+          : 0.3;
+        strokeColor = 'hsl(var(--error-foreground))';
+        titleText = cloudStatus.loadingText || 'Scanning share...';
+        label = hasDeterminate
+          ? `${Math.round(cloudStatus.loadingProgress ?? 0)}%`
+          : null;
+        spinning = !hasDeterminate;
+        transitionDuration = '150ms';
+      } else if (showPoll) {
+        progress = pollProgress;
+        titleText = `Fallback poll in ${remainingPollSec}s`;
+      } else {
+        return null;
+      }
+
+      const dashOffset = circumference * (1 - progress);
+
+      return (
+        <span
+          title={titleText}
+          className="inline-flex items-center shrink-0 gap-1 text-[11px] leading-none text-foreground-lighter tabular-nums"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+            className={spinning ? 'animate-spin' : undefined}
+          >
+            <circle
+              cx="10"
+              cy="10"
+              r={radius}
+              fill="none"
+              stroke="rgba(255, 255, 255, 0.22)"
+              strokeWidth="2.5"
+            />
+            {progress > 0 && (
+              <circle
+                cx="10"
+                cy="10"
+                r={radius}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth="2.5"
+                strokeLinecap={progress > 0.03 ? 'round' : 'butt'}
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                transform="rotate(-90 10 10)"
+                style={{
+                  transition: `stroke-dashoffset ${transitionDuration} linear`,
+                }}
+              />
+            )}
+          </svg>
+          {label && <span>{label}</span>}
+        </span>
+      );
+    };
+
+    return (
+      <div className="flex items-center gap-2 min-w-0 pt-0.5">
+        {showWatch && (
+          <span
+            title="SMB file watcher active"
+            className="inline-flex items-center shrink-0 text-emerald-400/90"
+          >
+            <Eye size={14} />
+          </span>
+        )}
+        {renderCircleIndicator()}
+      </div>
+    );
+  };
+
+  const hasTransfers =
+    cloudState.queuedDownloads > 0 || cloudState.queuedUploads > 0;
+  const hasSmbIndicators =
+    isSmbConnected && (Boolean(cloudStatus.watchActive) || isPollTimerActive);
+
   return (
     <HoverCard
       openDelay={300}
@@ -222,7 +377,7 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
           />
           <div
             className={`ml-4 mr-2 font-sans flex flex-1 flex-col justify-around min-w-0 ${
-              cloudStatus.loading ? 'pt-1.5 pb-2.5' : 'py-2'
+              cloudStatus.loading || hasSmbIndicators ? 'pt-1.5 pb-2' : 'py-2'
             }`}
           >
             <span className="text-foreground-lighter font-bold text-xs leading-4 drop-shadow-sm opacity-60 hover:text-foreground-lighter whitespace-nowrap overflow-hidden text-ellipsis">
@@ -238,30 +393,12 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
               {status}
             </span>
 
-            {cloudStatus.loading && (
-              <span className="text-[11px] leading-tight text-foreground-lighter/80 whitespace-nowrap overflow-hidden text-ellipsis">
-                {cloudStatus.loadingText || 'Loading files...'}
-              </span>
-            )}
+            {renderBottomRow()}
           </div>
-          {(cloudState.queuedDownloads > 0 || cloudState.queuedUploads > 0) && (
+          {hasTransfers && (
             <div className="flex flex-col shrink-0 my-[8px] mr-3 items-end justify-center text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground gap-y-[2px]">
               {renderDownloadIcon()}
               {renderUploadIcon()}
-            </div>
-          )}
-          {cloudStatus.loading && (
-            <div className="absolute bottom-0 left-1.5 right-0 h-[3px] bg-white/10 overflow-hidden rounded-br-md">
-              {typeof cloudStatus.loadingProgress === 'number' ? (
-                <div
-                  className="h-full bg-blue-accent transition-all duration-150"
-                  style={{
-                    width: `${Math.max(4, Math.min(100, cloudStatus.loadingProgress))}%`,
-                  }}
-                />
-              ) : (
-                <div className="h-full w-full bg-blue-accent/70 animate-pulse" />
-              )}
             </div>
           )}
         </div>

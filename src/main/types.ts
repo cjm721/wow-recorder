@@ -540,6 +540,9 @@ type CloudStatus = {
   loading?: boolean;
   loadingText?: string;
   loadingProgress?: number;
+  watchActive?: boolean;
+  pollIntervalMs?: number;
+  nextPollAt?: number;
 };
 
 type DiskStatus = {

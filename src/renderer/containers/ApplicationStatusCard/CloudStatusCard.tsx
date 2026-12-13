@@ -12,11 +12,24 @@ const CloudStatusCard = ({
   appState,
   setPreviewEnabled,
 }: CloudStatusCardProps) => {
-  const isLoading = Boolean(appState.cloudStatus.loading);
+  const { cloudStatus } = appState;
+  const isLoading = Boolean(cloudStatus.loading);
+  const isSmbConnected =
+    cloudStatus.enabled &&
+    cloudStatus.provider === 'smb' &&
+    cloudStatus.authenticated &&
+    cloudStatus.authorized;
+  const hasSmbIndicators =
+    isSmbConnected &&
+    (Boolean(cloudStatus.watchActive) ||
+      ((cloudStatus.pollIntervalMs ?? 0) > 0 &&
+        typeof cloudStatus.nextPollAt === 'number'));
+
+  const showBottomRow = isLoading || hasSmbIndicators;
 
   return (
     <div
-      className={`w-full shrink-0 rounded-md mb-4 flex relative transition-all ${isLoading ? 'h-[72px]' : 'h-14'}`}
+      className={`w-full shrink-0 rounded-md mb-4 flex relative transition-all ${showBottomRow ? 'h-[72px]' : 'h-14'}`}
     >
       <div
         id="status-card-inner"

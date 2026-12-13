@@ -4,7 +4,12 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { PassThrough } from 'stream';
-import { Flavour, Metadata, RendererVideo } from '../../main/types';
+import {
+  CloudStatus,
+  Flavour,
+  Metadata,
+  RendererVideo,
+} from '../../main/types';
 import { VideoCategory } from '../../types/VideoCategory';
 import RemoteCacheManager from '../../storage/RemoteCacheManager';
 import RemoteMetadataCache from '../../storage/RemoteMetadataCache';
@@ -426,14 +431,33 @@ describe('SmbRemoteClient', () => {
     };
 
     expect(priv.pollTimer).not.toBeNull();
+    const getLastStatus = () =>
+      sentMessages.filter((m) => m.channel === 'updateCloudStatus').pop()
+        ?.args[0] as CloudStatus;
+
+    expect(getLastStatus().watchActive).toBe(true);
+    expect(getLastStatus().pollIntervalMs).toBe(30000);
+    expect(typeof getLastStatus().nextPollAt).toBe('number');
 
     // Pausing during active combat recording clears the interval.
     client.setRecordingActive(true);
     expect(priv.pollTimer).toBeNull();
+    expect(getLastStatus().pollIntervalMs).toBe(0);
+    expect(getLastStatus().nextPollAt).toBeUndefined();
 
     // Ending combat recording restores the poll interval.
     client.setRecordingActive(false);
     expect(priv.pollTimer).not.toBeNull();
+    expect(getLastStatus().pollIntervalMs).toBe(30000);
+    expect(typeof getLastStatus().nextPollAt).toBe('number');
+
+    // Active scan clears the fallback timer until the scan finishes.
+    const scanPromise = client.refreshVideos();
+    expect(priv.pollTimer).toBeNull();
+    await scanPromise;
+    expect(priv.pollTimer).not.toBeNull();
+    expect(getLastStatus().pollIntervalMs).toBe(30000);
+    expect(typeof getLastStatus().nextPollAt).toBe('number');
 
     // Unexpected close on shareWatcher schedules watchRearmTimer.
     const activeWatcher = priv.shareWatcher;
@@ -522,12 +546,23 @@ describe('SmbRemoteClient', () => {
       Buffer.from('READY\r\nEVT:Raid-Illidan\\pull.mp4\r\n'),
     );
 
+    const readyStatus = sentMessages
+      .filter((m) => m.channel === 'updateCloudStatus')
+      .pop()?.args[0] as CloudStatus;
+    expect(readyStatus.watchActive).toBe(true);
+    expect(readyStatus.pollIntervalMs).toBe(0);
+    expect(readyStatus.nextPollAt).toBeUndefined();
+
     await new Promise((r) => setTimeout(r, 1150));
     expect(refreshSpy).toHaveBeenCalledTimes(1);
 
     client.dispose();
     expect(fakeProc.kill).toHaveBeenCalledTimes(1);
     expect(priv.watchProc).toBeNull();
+    const disposedStatus = sentMessages
+      .filter((m) => m.channel === 'updateCloudStatus')
+      .pop()?.args[0] as CloudStatus;
+    expect(disposedStatus.watchActive).toBe(false);
 
     spawnSpy.mockRestore();
     refreshSpy.mockRestore();

@@ -393,6 +393,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private limit = 0;
   private pollTimer: NodeJS.Timeout | null = null;
   private pollIntervalMs = 0;
+  private nextPollAt: number | undefined;
   private recordingActive = false;
   private lastRefreshAt = 0;
   private retryTimer: NodeJS.Timeout | null = null;
@@ -401,6 +402,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private watchRearmTimer: NodeJS.Timeout | null = null;
   private shareWatcher: fs.FSWatcher | null = null;
   private watchProc: ChildProcess | null = null;
+  private dotNetWatcherReady = false;
   private refreshInFlight: Promise<void> | null = null;
   private refreshQueued = false;
   private lastError: string | undefined;
@@ -485,22 +487,29 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
             String(err),
           ),
         );
+      } else {
+        this.startPolling();
       }
-      this.startPolling();
     }
   }
 
-  private stopPolling(): void {
+  private stopPolling(emit = true): void {
+    const hadPoll = this.pollTimer !== null || this.nextPollAt !== undefined;
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = null;
+    }
+    this.nextPollAt = undefined;
+    if (emit && hadPoll && this.enabled) {
+      this.emitCloudStatus();
     }
   }
 
   private startPolling(): void {
-    this.stopPolling();
+    this.stopPolling(false);
     if (
       this.recordingActive ||
+      this.refreshInFlight ||
       !this.enabled ||
       !this.authenticated ||
       !this.authorized ||
@@ -509,7 +518,10 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       return;
     }
 
-    this.pollTimer = setInterval(() => {
+    this.nextPollAt = Date.now() + this.pollIntervalMs;
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      this.nextPollAt = undefined;
       if (this.recordingActive) {
         return;
       }
@@ -517,6 +529,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         console.warn('[SmbRemoteClient] Poll refresh failed:', String(err)),
       );
     }, this.pollIntervalMs);
+    this.emitCloudStatus();
   }
 
   public dispose(): void {
@@ -680,6 +693,11 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   }
 
   private stopWatching(): void {
+    const wasWatching =
+      this.shareWatcher !== null ||
+      this.watchProc !== null ||
+      this.dotNetWatcherReady;
+
     if (this.shareWatcher) {
       const prevWatcher = this.shareWatcher;
       this.shareWatcher = null;
@@ -698,6 +716,12 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       } catch {
         // Ignore kill error if process already exited.
       }
+    }
+
+    this.dotNetWatcherReady = false;
+
+    if (wasWatching && this.enabled) {
+      this.emitCloudStatus();
     }
   }
 
@@ -771,6 +795,8 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       for (const raw of lines) {
         const line = raw.trim();
         if (line === 'READY') {
+          this.dotNetWatcherReady = true;
+          this.emitCloudStatus();
           console.info(
             '[SmbRemoteClient] .NET FileSystemWatcher active on:',
             this.remotePath,
@@ -794,6 +820,8 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         String(err),
       );
       this.watchProc = null;
+      this.dotNetWatcherReady = false;
+      this.emitCloudStatus();
       this.scheduleWatchRearm(10000);
     });
 
@@ -807,6 +835,8 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         `code=${code}${errDetail ? ` (${errDetail})` : ''}`,
       );
       this.watchProc = null;
+      this.dotNetWatcherReady = false;
+      this.emitCloudStatus();
       this.scheduleWatchRearm(10000);
     });
   }
@@ -840,6 +870,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       );
 
       this.shareWatcher = watcher;
+      this.emitCloudStatus();
 
       watcher.on('error', (err: NodeJS.ErrnoException) => {
         if (this.shareWatcher !== watcher) {
@@ -851,6 +882,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         } catch {
           // Ignore close error on broken handle.
         }
+        this.emitCloudStatus();
 
         if (
           process.platform === 'win32' &&
@@ -878,6 +910,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
           '[SmbRemoteClient] CHANGE_NOTIFY watcher closed unexpectedly, will re-arm',
         );
         this.shareWatcher = null;
+        this.emitCloudStatus();
         this.scheduleWatchRearm(10000);
       });
     } catch (err) {
@@ -1047,7 +1080,19 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     };
   }
 
+  private isWatchActive(): boolean {
+    return (
+      this.shareWatcher !== null ||
+      (this.watchProc !== null && this.dotNetWatcherReady)
+    );
+  }
+
+  private emitCloudStatus(): void {
+    send('updateCloudStatus', this.buildCloudStatus());
+  }
+
   private buildCloudStatus(): CloudStatus {
+    const pollActive = this.pollTimer !== null && this.pollIntervalMs > 0;
     return {
       provider: 'smb',
       enabled: this.enabled,
@@ -1065,6 +1110,9 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       loading: this.loading,
       loadingText: this.loadingText,
       loadingProgress: this.loadingProgress,
+      watchActive: this.isWatchActive(),
+      pollIntervalMs: pollActive ? this.pollIntervalMs : 0,
+      nextPollAt: pollActive ? this.nextPollAt : undefined,
     };
   }
 
@@ -1101,6 +1149,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
 
     this.refreshInFlight = (async () => {
       try {
+        this.stopPolling(false);
         if (await this.ready()) {
           this.setLoadingState(true, 'Scanning share...', undefined);
         }
@@ -1111,11 +1160,21 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         this.loading = false;
         this.loadingText = undefined;
         this.loadingProgress = undefined;
-        await this.refreshStatus();
         this.refreshInFlight = null;
         if (this.refreshQueued) {
           this.refreshQueued = false;
+          await this.refreshStatus();
           void this.refreshVideos();
+        } else if (
+          !this.recordingActive &&
+          this.enabled &&
+          this.authenticated &&
+          this.authorized &&
+          this.pollIntervalMs > 0
+        ) {
+          this.startPolling();
+        } else {
+          await this.refreshStatus();
         }
       }
     })();
