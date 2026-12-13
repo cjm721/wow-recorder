@@ -615,6 +615,9 @@ const GERMAN: Translations = {
   [Phrase.UpdateCheckDownloadingText]: 'Update wird im Hintergrund heruntergeladen. Sie werden benachrichtigt, sobald es installiert werden kann.',
   [Phrase.UpdateCheckUnavailableText]: 'Update-Prüfungen sind nur in installierten Versionen verfügbar.',
   [Phrase.UpdateCheckFailedTitle]: 'Update-Prüfung fehlgeschlagen',
+  [Phrase.DaysOldFilterLabel]: 'Max. Alter (Tage)',
+  [Phrase.DaysOldFilterPlaceholder]: 'Alle',
+  [Phrase.DaysOldFilterTooltip]: 'Alle Ansichten und Aufnahme-Tabs auf Aufnahmen der letzten N Tage beschränken (leer oder 0 = kein Limit).',
 };
 
 export default GERMAN;

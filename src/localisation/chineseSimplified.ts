@@ -615,6 +615,9 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.UpdateCheckDownloadingText]: '正在后台下载更新，准备就绪后会提示您安装。',
   [Phrase.UpdateCheckUnavailableText]: '仅在已安装版本中提供更新检查。',
   [Phrase.UpdateCheckFailedTitle]: '检查更新失败',
+  [Phrase.DaysOldFilterLabel]: '保留天数',
+  [Phrase.DaysOldFilterPlaceholder]: '全部',
+  [Phrase.DaysOldFilterTooltip]: '将所有视图和录像标签限制为最近 N 天的录像（留空或 0 表示不限制）。',
 };
 
 export default CHINESE_SIMPLIFIED;

@@ -615,6 +615,9 @@ const ENGLISH: Translations = {
   [Phrase.UpdateCheckDownloadingText]: 'Downloading update in the background. You will be prompted when it is ready to install.',
   [Phrase.UpdateCheckUnavailableText]: 'Update checks are only available in installed builds.',
   [Phrase.UpdateCheckFailedTitle]: 'Update Check Failed',
+  [Phrase.DaysOldFilterLabel]: 'Days Old',
+  [Phrase.DaysOldFilterPlaceholder]: 'All',
+  [Phrase.DaysOldFilterTooltip]: 'Limit all views and Recordings tabs to recordings from the last N days (empty or 0 = no limit).',
 };
 
 export default ENGLISH;

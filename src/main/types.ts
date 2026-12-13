@@ -371,6 +371,8 @@ type AppState = {
   storageFilter: StorageFilter;
   localPlusFilter: boolean;
   relevantCharactersFilter: boolean;
+  daysOldFilter: number | null;
+  daysOldCutoffMs: number | null;
   videoFullScreen: boolean;
   playing: boolean;
   language: Language;

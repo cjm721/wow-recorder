@@ -614,6 +614,9 @@ const ITALIAN: Translations = {
   [Phrase.UpdateCheckDownloadingText]: 'Download dell\'aggiornamento in background. Verrai avvisato quando sarà pronto per l\'installazione.',
   [Phrase.UpdateCheckUnavailableText]: 'La verifica degli aggiornamenti è disponibile solo nelle versioni installate.',
   [Phrase.UpdateCheckFailedTitle]: 'Verifica aggiornamenti non riuscita',
+  [Phrase.DaysOldFilterLabel]: 'Età max (giorni)',
+  [Phrase.DaysOldFilterPlaceholder]: 'Tutti',
+  [Phrase.DaysOldFilterTooltip]: 'Limita tutte le viste e schede alle registrazioni degli ultimi N giorni (vuoto o 0 = nessun limite).',
 };
 
 export default ITALIAN;

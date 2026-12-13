@@ -61,6 +61,7 @@ import { Button } from './components/Button/Button';
 import Switch from './components/Switch/Switch';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import DiagnosticsDialog from './DiagnosticsDialog';
+import { Input } from './components/Input/Input';
 import { cn } from './components/utils';
 import { useToast } from './components/Toast/useToast';
 
@@ -87,6 +88,7 @@ interface IProps {
   setInstantReplayState: Dispatch<SetStateAction<InstantReplayState>>;
   onToggleLocalPlus: (enabled: boolean) => void;
   onToggleRelevantCharacters: (enabled: boolean) => void;
+  onChangeDaysOldFilter: (daysOld: number | null) => void;
 }
 
 const SideMenu = (props: IProps) => {
@@ -111,6 +113,7 @@ const SideMenu = (props: IProps) => {
     setInstantReplayState,
     onToggleLocalPlus,
     onToggleRelevantCharacters,
+    onChangeDaysOldFilter,
   } = props;
 
   const [appVersion, setAppVersion] = useState<string>();
@@ -396,7 +399,9 @@ const SideMenu = (props: IProps) => {
     const numCategoryVideos = videoCounters[tabCategory];
 
     const hasSidebarFilter =
-      appState.localPlusFilter || appState.relevantCharactersFilter;
+      appState.localPlusFilter ||
+      appState.relevantCharactersFilter ||
+      (appState.daysOldFilter !== null && appState.daysOldFilter > 0);
 
     const forceShowManual =
       !hasSidebarFilter &&
@@ -700,6 +705,41 @@ const SideMenu = (props: IProps) => {
                 onCheckedChange={handleToggleRelevantCharacters}
                 onClick={(e) => e.stopPropagation()}
                 className="h-5 w-9 [&>span]:h-4 [&>span]:w-4 [&>span]:data-[state=checked]:translate-x-4"
+              />
+            </div>
+          </Tooltip>
+          <Tooltip
+            content={getLocalePhrase(language, Phrase.DaysOldFilterTooltip)}
+            interactiveTrigger
+          >
+            <div className="flex items-center justify-between px-4 py-1.5 w-full rounded-md">
+              <span className="text-sm font-semibold text-foreground select-none whitespace-nowrap overflow-hidden text-ellipsis mr-2">
+                {getLocalePhrase(language, Phrase.DaysOldFilterLabel)}
+              </span>
+              <Input
+                type="text"
+                inputMode="numeric"
+                value={
+                  appState.daysOldFilter !== null && appState.daysOldFilter > 0
+                    ? String(appState.daysOldFilter)
+                    : ''
+                }
+                placeholder={getLocalePhrase(
+                  language,
+                  Phrase.DaysOldFilterPlaceholder,
+                )}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D+/g, '');
+                  const parsed = digits ? parseInt(digits, 10) : 0;
+                  onChangeDaysOldFilter(parsed > 0 ? parsed : null);
+                }}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Escape') {
+                    onChangeDaysOldFilter(null);
+                  }
+                }}
+                className="h-7 w-16 px-2 py-0 text-xs text-right tabular-nums shrink-0"
               />
             </div>
           </Tooltip>

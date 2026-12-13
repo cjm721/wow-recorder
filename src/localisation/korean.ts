@@ -615,6 +615,9 @@ const KOREAN: Translations = {
   [Phrase.UpdateCheckDownloadingText]: '백그라운드에서 업데이트를 다운로드 중입니다. 설치 준비가 되면 알림이 표시됩니다.',
   [Phrase.UpdateCheckUnavailableText]: '업데이트 확인은 설치된 빌드에서만 사용할 수 있습니다.',
   [Phrase.UpdateCheckFailedTitle]: '업데이트 확인 실패',
+  [Phrase.DaysOldFilterLabel]: '보관 일수',
+  [Phrase.DaysOldFilterPlaceholder]: '전체',
+  [Phrase.DaysOldFilterTooltip]: '모든 보기와 녹화 탭을 최근 N일 이내 녹화로 제한합니다 (비어 있거나 0 = 제한 없음).',
 };
 
 export default KOREAN;

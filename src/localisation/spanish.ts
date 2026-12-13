@@ -614,6 +614,9 @@ const SPANISH: Translations = {
   [Phrase.UpdateCheckDownloadingText]: 'Descargando la actualización en segundo plano. Se te avisará cuando esté lista para instalar.',
   [Phrase.UpdateCheckUnavailableText]: 'La búsqueda de actualizaciones solo está disponible en compilaciones instaladas.',
   [Phrase.UpdateCheckFailedTitle]: 'Error al buscar actualizaciones',
+  [Phrase.DaysOldFilterLabel]: 'Antigüedad (días)',
+  [Phrase.DaysOldFilterPlaceholder]: 'Todos',
+  [Phrase.DaysOldFilterTooltip]: 'Limitar todas las vistas y pestañas a grabaciones de los últimos N días (vacío o 0 = sin límite).',
 };
 
 export default SPANISH;

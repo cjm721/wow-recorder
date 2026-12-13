@@ -28,6 +28,7 @@ import {
   getVideoCategoryFilter,
   hasLocalAndCloudViewpoints,
   hasRelevantCharacterInGroup,
+  isGroupWithinDaysOld,
   videoMatch,
   videoMatchName,
 } from './rendererutils';
@@ -110,6 +111,10 @@ const WarcraftRecorder = () => {
     // Filter to pulls involving any configured Relevant Character.
     relevantCharactersFilter: false,
 
+    // Limit recordings to the last N days (null = no limit).
+    daysOldFilter: null,
+    daysOldCutoffMs: null,
+
     // We use this to conditionally hide the recording preview.
     videoFullScreen: false,
 
@@ -162,6 +167,7 @@ const WarcraftRecorder = () => {
     onlyLocalPlus: boolean,
     onlyRelevantCharacters: boolean,
     relevantCharactersList: string[],
+    daysOldCutoffMs: number | null,
   ): Record<VideoCategory, number> => {
     const counts = {
       [VideoCategory.TwoVTwo]: 0,
@@ -179,8 +185,9 @@ const WarcraftRecorder = () => {
     // Don't count the same video with different storage types twice. Still
     // count different points of view of the same activity multiple times.
     const seen: string[] = [];
+    const hasDaysOldFilter = daysOldCutoffMs !== null;
 
-    if (onlyLocalPlus || onlyRelevantCharacters) {
+    if (onlyLocalPlus || onlyRelevantCharacters || hasDaysOldFilter) {
       const relevantKeys = onlyRelevantCharacters
         ? buildRelevantCharacterKeySet(relevantCharactersList)
         : new Set<string>();
@@ -196,6 +203,12 @@ const WarcraftRecorder = () => {
         if (onlyRelevantCharacters) {
           groups = groups.filter((group) =>
             hasRelevantCharacterInGroup(group, relevantKeys),
+          );
+        }
+
+        if (hasDaysOldFilter) {
+          groups = groups.filter((group) =>
+            isGroupWithinDaysOld(group, daysOldCutoffMs),
           );
         }
 
@@ -229,13 +242,46 @@ const WarcraftRecorder = () => {
       appState.localPlusFilter,
       appState.relevantCharactersFilter,
       config.relevantCharacters || [],
+      appState.daysOldCutoffMs,
     );
   }, [
     videoState,
     appState.localPlusFilter,
     appState.relevantCharactersFilter,
+    appState.daysOldCutoffMs,
     config.relevantCharacters,
   ]);
+
+  useEffect(() => {
+    if (appState.daysOldFilter === null || appState.daysOldFilter <= 0) {
+      return undefined;
+    }
+
+    const days = appState.daysOldFilter;
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const id = setInterval(() => {
+      setAppState((prevState) => {
+        if (prevState.daysOldFilter !== days) {
+          return prevState;
+        }
+        return {
+          ...prevState,
+          daysOldCutoffMs: Date.now() - days * msPerDay,
+        };
+      });
+    }, 60000);
+
+    return () => clearInterval(id);
+  }, [appState.daysOldFilter]);
+
+  const pickNonEmptyCategory = (
+    currentCategory: VideoCategory,
+    counters: Record<VideoCategory, number>,
+  ) =>
+    counters[currentCategory] > 0
+      ? currentCategory
+      : (Object.values(VideoCategory).find((cat) => counters[cat] > 0) ??
+        currentCategory);
 
   const handleToggleLocalPlus = (enabled: boolean) => {
     persistentProgressRef.current = 0;
@@ -256,26 +302,18 @@ const WarcraftRecorder = () => {
       true,
       appState.relevantCharactersFilter,
       config.relevantCharacters || [],
+      appState.daysOldCutoffMs,
     );
 
-    setAppState((prevState) => {
-      const nextCategory =
-        nextCounters[prevState.category] > 0
-          ? prevState.category
-          : (Object.values(VideoCategory).find(
-              (cat) => nextCounters[cat] > 0,
-            ) ?? prevState.category);
-
-      return {
-        ...prevState,
-        localPlusFilter: true,
-        storageFilter: StorageFilter.BOTH,
-        category: nextCategory,
-        selectedVideos: [],
-        multiPlayerMode: false,
-        playing: false,
-      };
-    });
+    setAppState((prevState) => ({
+      ...prevState,
+      localPlusFilter: true,
+      storageFilter: StorageFilter.BOTH,
+      category: pickNonEmptyCategory(prevState.category, nextCounters),
+      selectedVideos: [],
+      multiPlayerMode: false,
+      playing: false,
+    }));
   };
 
   const handleToggleRelevantCharacters = (enabled: boolean) => {
@@ -297,25 +335,53 @@ const WarcraftRecorder = () => {
       appState.localPlusFilter,
       true,
       config.relevantCharacters || [],
+      appState.daysOldCutoffMs,
     );
 
-    setAppState((prevState) => {
-      const nextCategory =
-        nextCounters[prevState.category] > 0
-          ? prevState.category
-          : (Object.values(VideoCategory).find(
-              (cat) => nextCounters[cat] > 0,
-            ) ?? prevState.category);
+    setAppState((prevState) => ({
+      ...prevState,
+      relevantCharactersFilter: true,
+      category: pickNonEmptyCategory(prevState.category, nextCounters),
+      selectedVideos: [],
+      multiPlayerMode: false,
+      playing: false,
+    }));
+  };
 
-      return {
+  const handleChangeDaysOldFilter = (daysOld: number | null) => {
+    const normalized = daysOld !== null && daysOld > 0 ? daysOld : null;
+    persistentProgressRef.current = 0;
+
+    if (normalized === null) {
+      setAppState((prevState) => ({
         ...prevState,
-        relevantCharactersFilter: true,
-        category: nextCategory,
+        daysOldFilter: null,
+        daysOldCutoffMs: null,
         selectedVideos: [],
         multiPlayerMode: false,
         playing: false,
-      };
-    });
+      }));
+      return;
+    }
+
+    const cutoffMs = Date.now() - normalized * 24 * 60 * 60 * 1000;
+    const nextCounters = getCategoryVideoCounters(
+      videoState,
+      appState.localPlusFilter,
+      appState.relevantCharactersFilter,
+      config.relevantCharacters || [],
+      cutoffMs,
+    );
+
+    setAppState((prevState) => ({
+      ...prevState,
+      daysOldFilter: normalized,
+      daysOldCutoffMs: cutoffMs,
+      category: pickNonEmptyCategory(prevState.category, nextCounters),
+      selectedVideos: [],
+      multiPlayerMode: false,
+      playing: false,
+    }));
   };
 
   // Used to allow for hot switching of video players when moving between POVs.
@@ -679,6 +745,7 @@ const WarcraftRecorder = () => {
                 setInstantReplayState={setInstantReplayState}
                 onToggleLocalPlus={handleToggleLocalPlus}
                 onToggleRelevantCharacters={handleToggleRelevantCharacters}
+                onChangeDaysOldFilter={handleChangeDaysOldFilter}
               />
               <Layout
                 recorderStatus={recorderStatus}

@@ -612,6 +612,9 @@ enum Phrase {
   UpdateCheckDownloadingText,
   UpdateCheckUnavailableText,
   UpdateCheckFailedTitle,
+  DaysOldFilterLabel,
+  DaysOldFilterPlaceholder,
+  DaysOldFilterTooltip,
 }
 
 enum Language {

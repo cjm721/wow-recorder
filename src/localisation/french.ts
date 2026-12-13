@@ -614,6 +614,9 @@ const FRENCH: Translations = {
   [Phrase.UpdateCheckDownloadingText]: 'Téléchargement de la mise à jour en arrière-plan. Vous serez invité à l\'installer une fois prête.',
   [Phrase.UpdateCheckUnavailableText]: 'La vérification des mises à jour est uniquement disponible dans les versions installées.',
   [Phrase.UpdateCheckFailedTitle]: 'Échec de la vérification',
+  [Phrase.DaysOldFilterLabel]: 'Âge max (jours)',
+  [Phrase.DaysOldFilterPlaceholder]: 'Tous',
+  [Phrase.DaysOldFilterTooltip]: 'Limiter toutes les vues et onglets aux enregistrements des N derniers jours (vide ou 0 = aucune limite).',
 };
 
 export default FRENCH;

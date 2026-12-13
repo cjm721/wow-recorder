@@ -1053,6 +1053,30 @@ const hasRelevantCharacterInGroup = (
   );
 };
 
+const isVideoWithinCutoff = (
+  video: RendererVideo,
+  cutoffMs: number | null,
+): boolean => {
+  if (cutoffMs === null) {
+    return true;
+  }
+
+  return videoToDate(video).getTime() >= cutoffMs;
+};
+
+const isGroupWithinDaysOld = (
+  video: RendererVideo,
+  cutoffMs: number | null,
+): boolean => {
+  if (cutoffMs === null) {
+    return true;
+  }
+
+  return [video, ...video.multiPov].some((rv) =>
+    isVideoWithinCutoff(rv, cutoffMs),
+  );
+};
+
 const getFirstInCategory = (
   videos: RendererVideo[],
   category: VideoCategory,
@@ -1412,6 +1436,7 @@ export {
   normalizeCharacterKey,
   buildRelevantCharacterKeySet,
   hasRelevantCharacterInGroup,
+  isGroupWithinDaysOld,
   getAudioSourceChoices,
   getKeyPressEventString,
   videoMatch,
