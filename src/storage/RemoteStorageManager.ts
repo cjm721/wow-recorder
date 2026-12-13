@@ -23,6 +23,7 @@ export default class RemoteStorageManager {
 
   private activeProvider: CloudProvider;
   private activeClient: RemoteStorageProvider;
+  private recordingActive = false;
   private reconfigureQueue: Promise<void> = Promise.resolve();
 
   private constructor() {
@@ -51,6 +52,11 @@ export default class RemoteStorageManager {
     return this.activeProvider;
   }
 
+  public setRecordingActive(active: boolean): void {
+    this.recordingActive = active;
+    this.activeClient.setRecordingActive?.(active);
+  }
+
   public reconfigure(): Promise<void> {
     this.reconfigureQueue = this.reconfigureQueue
       .catch(() => {})
@@ -68,9 +74,11 @@ export default class RemoteStorageManager {
           this.activeClient.dispose();
           this.activeProvider = nextProvider;
           this.activeClient = this.resolveClient(nextProvider);
+          this.activeClient.setRecordingActive?.(this.recordingActive);
         }
 
         await this.activeClient.configure();
+        this.activeClient.setRecordingActive?.(this.recordingActive);
       });
 
     return this.reconfigureQueue;

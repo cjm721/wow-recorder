@@ -90,9 +90,6 @@ const CloudSettings = (props: IProps) => {
   const [innerPollSec, setInnerPollSec] = useState<string>(
     String(config.remotePollIntervalSec),
   );
-  const [innerSmbMaxStorage, setInnerSmbMaxStorage] = useState<string>(
-    String(config.smbMaxStorage),
-  );
   const [innerCacheMaxStorage, setInnerCacheMaxStorage] = useState<string>(
     String(config.remoteCacheMaxStorage),
   );
@@ -122,8 +119,6 @@ const CloudSettings = (props: IProps) => {
       cloudGuildName: config.cloudGuildName,
       cloudUpload: config.cloudUpload,
       smbRemotePath: config.smbRemotePath,
-      smbStorageLimit: config.smbStorageLimit,
-      smbMaxStorage: config.smbMaxStorage,
       remotePollIntervalSec: config.remotePollIntervalSec,
       remoteCacheEnabled: config.remoteCacheEnabled,
       remoteCachePath: config.remoteCachePath,
@@ -156,8 +151,6 @@ const CloudSettings = (props: IProps) => {
     config.cloudGuildName,
     config.cloudUpload,
     config.smbRemotePath,
-    config.smbStorageLimit,
-    config.smbMaxStorage,
     config.remotePollIntervalSec,
     config.remoteCacheEnabled,
     config.remoteCachePath,
@@ -1135,53 +1128,6 @@ const CloudSettings = (props: IProps) => {
               }}
             />
           </div>
-        </div>
-
-        <div className="flex flex-row gap-x-6 flex-wrap">
-          {getSwitchForm('smbStorageLimit', Phrase.SmbStorageLimitLabel)}
-          {config.smbStorageLimit && (
-            <div className="flex flex-col w-1/4 min-w-40 max-w-60">
-              <Label htmlFor="smbMaxStorage" className="flex items-center">
-                {getLocalePhrase(language, Phrase.SmbMaxStorageLabel)}
-                <Tooltip
-                  content={getLocalePhrase(
-                    language,
-                    configSchema.smbMaxStorage.description,
-                  )}
-                  side="top"
-                >
-                  <Info size={20} className="inline-flex ml-2" />
-                </Tooltip>
-              </Label>
-              <Input
-                name="smbMaxStorage"
-                type="numeric"
-                value={innerSmbMaxStorage}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setInnerSmbMaxStorage(raw);
-                  const parsed = parseInt(raw.trim(), 10);
-                  if (
-                    /^\d+$/.test(raw.trim()) &&
-                    Number.isSafeInteger(parsed) &&
-                    parsed >= 1
-                  ) {
-                    setConfigValue('smbMaxStorage', parsed);
-                    setConfig((prev) => ({ ...prev, smbMaxStorage: parsed }));
-                  }
-                }}
-                onBlur={() => {
-                  const parsed = parseInt(innerSmbMaxStorage.trim(), 10);
-                  if (!Number.isSafeInteger(parsed) || parsed < 1) {
-                    setInnerSmbMaxStorage(String(config.smbMaxStorage));
-                    return;
-                  }
-                  setConfigValue('smbMaxStorage', parsed);
-                  setConfig((prev) => ({ ...prev, smbMaxStorage: parsed }));
-                }}
-              />
-            </div>
-          )}
         </div>
       </div>
     );

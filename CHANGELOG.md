@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.12] - 2026-12-12
+### Changed
+- Automatically pause the optional SMB fallback poll interval while combat recording (`Recording` / `Overrunning`) is active, catching up and resuming when recording finishes.
+- Removed the SMB remote storage limit and automatic share-wide cleanup (`smbStorageLimit`, `smbMaxStorage`, and `runHousekeeping`).
+
+### Fixed
+- Re-arm the SMB2 `CHANGE_NOTIFY` watcher on synchronous `fs.watch` errors and unexpected `close` events, and delay wake-from-sleep watcher/share refreshes by 3s for network/Tailscale recovery.
+
 ## [7.16.11] - 2026-12-12
 ### Fixed
 - Fixed sidebar `CloudStatus` card flex sizing so `SMB Share` and `Connected` stay single-line and unclipped while idle or showing loading progress.
