@@ -13,11 +13,11 @@ const CloudStatusCard = ({
   setPreviewEnabled,
 }: CloudStatusCardProps) => {
   return (
-    <div className="w-full h-14 rounded-md mb-4 flex relative">
+    <div className="w-full min-h-14 rounded-md mb-4 flex relative">
       <div
         id="status-card-inner"
         className={
-          'w-[calc(100%-5px)] h-full rounded-md border border-background-dark-gradient-from relative transition-all'
+          'w-[calc(100%-5px)] min-h-14 rounded-md border border-background-dark-gradient-from relative transition-all overflow-hidden'
         }
       >
         <div

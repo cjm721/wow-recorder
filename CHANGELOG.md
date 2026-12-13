@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.10] - 2026-12-12
+### Added
+- Live SMB share scan and metadata loading progress text (`Scanning share...` / `Loading X/Y (Z%)`) and bottom progress bar underneath the sidebar `Connected` indicator.
+
+### Changed
+- Named SMB upload folders as `Character-Server` when realm metadata is available, falling back to `remoteClientId` only when player name or realm is missing.
+
 ## [7.16.9] - 2026-12-12
 ### Changed
 - Upgraded SMB file transfers to match Windows File Explorer SMB2 throughput: native `fs.promises.copyFile` (`CopyFileW`) for background view caching, `kernel32!CopyFileEx` with live progress for >= 16 MB unlimited uploads/downloads on Windows, and 4 MB double-buffered read-ahead chunks for rate-limited or fallback transfers.

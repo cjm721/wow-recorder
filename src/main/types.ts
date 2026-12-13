@@ -537,6 +537,9 @@ type CloudStatus = {
   limit: number;
   migrated: boolean;
   error?: string;
+  loading?: boolean;
+  loadingText?: string;
+  loadingProgress?: number;
 };
 
 type DiskStatus = {
