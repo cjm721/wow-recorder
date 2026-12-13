@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.11] - 2026-12-12
+### Fixed
+- Fixed sidebar `CloudStatus` card flex sizing so `SMB Share` and `Connected` stay single-line and unclipped while idle or showing loading progress.
+
 ## [7.16.10] - 2026-12-12
 ### Added
 - Live SMB share scan and metadata loading progress text (`Scanning share...` / `Loading X/Y (Z%)`) and bottom progress bar underneath the sidebar `Connected` indicator.

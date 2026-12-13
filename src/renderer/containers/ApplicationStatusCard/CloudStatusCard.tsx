@@ -12,12 +12,16 @@ const CloudStatusCard = ({
   appState,
   setPreviewEnabled,
 }: CloudStatusCardProps) => {
+  const isLoading = Boolean(appState.cloudStatus.loading);
+
   return (
-    <div className="w-full min-h-14 rounded-md mb-4 flex relative">
+    <div
+      className={`w-full shrink-0 rounded-md mb-4 flex relative transition-all ${isLoading ? 'h-[72px]' : 'h-14'}`}
+    >
       <div
         id="status-card-inner"
         className={
-          'w-[calc(100%-5px)] min-h-14 rounded-md border border-background-dark-gradient-from relative transition-all overflow-hidden'
+          'w-[calc(100%-5px)] h-full rounded-md border border-background-dark-gradient-from relative transition-all overflow-hidden'
         }
       >
         <div

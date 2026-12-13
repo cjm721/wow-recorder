@@ -213,15 +213,19 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
       openDelay={300}
       onOpenChange={(open) => setPreviewEnabled(!open)}
     >
-      <HoverCardTrigger>
+      <HoverCardTrigger asChild>
         <div className="w-full h-full flex relative rounded-md border-t border-[rgba(255,255,255,10%)] hover:cursor-pointer">
           <StatusLight
-            wrapperClasses={`${statusLightsClasses}`}
+            wrapperClasses={`${statusLightsClasses} shrink-0`}
             foregroundClasses={`border-none ${statusLightsClasses}`}
             variant={variant}
           />
-          <div className="ml-4 mr-1 py-1.5 font-sans flex flex-col justify-around min-w-0">
-            <span className="text-foreground-lighter font-bold text-xs drop-shadow-sm opacity-60 hover:text-foreground-lighter">
+          <div
+            className={`ml-4 mr-2 font-sans flex flex-1 flex-col justify-around min-w-0 ${
+              cloudStatus.loading ? 'pt-1.5 pb-2.5' : 'py-2'
+            }`}
+          >
+            <span className="text-foreground-lighter font-bold text-xs leading-4 drop-shadow-sm opacity-60 hover:text-foreground-lighter whitespace-nowrap overflow-hidden text-ellipsis">
               {getLocalePhrase(
                 language,
                 cloudStatus.provider === 'smb'
@@ -230,7 +234,7 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
               )}
             </span>
 
-            <span className="text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground whitespace-nowrap overflow-hidden text-ellipsis">
+            <span className="text-popover-foreground font-semibold text-sm leading-5 transition-all hover:text-popover-foreground whitespace-nowrap overflow-hidden text-ellipsis">
               {status}
             </span>
 
@@ -240,10 +244,12 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
               </span>
             )}
           </div>
-          <div className="flex flex-col w-full my-[8px] ml-2 mr-10 items-start justify-end text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground gap-y-[2px]">
-            {renderDownloadIcon()}
-            {renderUploadIcon()}
-          </div>
+          {(cloudState.queuedDownloads > 0 || cloudState.queuedUploads > 0) && (
+            <div className="flex flex-col shrink-0 my-[8px] mr-3 items-end justify-center text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground gap-y-[2px]">
+              {renderDownloadIcon()}
+              {renderUploadIcon()}
+            </div>
+          )}
           {cloudStatus.loading && (
             <div className="absolute bottom-0 left-1.5 right-0 h-[3px] bg-white/10 overflow-hidden rounded-br-md">
               {typeof cloudStatus.loadingProgress === 'number' ? (
@@ -259,10 +265,10 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
             </div>
           )}
         </div>
-        <HoverCardContent className="w-[300px] mx-4">
-          {description}
-        </HoverCardContent>
       </HoverCardTrigger>
+      <HoverCardContent className="w-[300px] mx-4">
+        {description}
+      </HoverCardContent>
     </HoverCard>
   );
 };

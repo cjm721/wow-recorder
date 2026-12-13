@@ -451,7 +451,7 @@ const SideMenu = (props: IProps) => {
       />
 
       <ScrollArea
-        className="w-full h-[calc(100%-80px)]"
+        className="w-full flex-1 min-h-0"
         withScrollIndicators={false}
       >
         <>
