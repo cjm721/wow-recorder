@@ -315,8 +315,6 @@ const getCloudConfig = (): CloudConfig => {
     cloudAccountPassword: cfg.get<string>('cloudAccountPassword'),
     cloudGuildName: cfg.get<string>('cloudGuildName'),
     smbRemotePath: cfg.get<string>('smbRemotePath'),
-    smbStorageLimit: cfg.get<boolean>('smbStorageLimit'),
-    smbMaxStorage: cfg.get<number>('smbMaxStorage'),
     remotePollIntervalSec: cfg.get<number>('remotePollIntervalSec'),
     remoteCacheEnabled: cfg.get<boolean>('remoteCacheEnabled'),
     remoteCachePath: cfg.get<string>('remoteCachePath'),

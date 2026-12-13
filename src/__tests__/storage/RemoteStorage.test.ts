@@ -183,8 +183,6 @@ describe('SmbRemoteClient', () => {
       cloudAccountPassword: '',
       cloudGuildName: '',
       smbRemotePath: shareDir,
-      smbStorageLimit: false,
-      smbMaxStorage: 100,
       remotePollIntervalSec: 0,
       remoteCacheEnabled: true,
       remoteCachePath: cacheDir,
@@ -313,8 +311,6 @@ describe('SmbRemoteClient', () => {
       cloudAccountPassword: '',
       cloudGuildName: '',
       smbRemotePath: shareDir,
-      smbStorageLimit: false,
-      smbMaxStorage: 100,
       remotePollIntervalSec: 0,
       remoteCacheEnabled: false,
       remoteCachePath: '',
@@ -392,6 +388,67 @@ describe('SmbRemoteClient', () => {
     expect(
       fs.existsSync(path.join(shareDir, 'NoRealm-client02', 'manual-src.mp4')),
     ).toBe(true);
+
+    client.dispose();
+  });
+
+  test('disables poll interval while recording is active and re-arms watcher on sync/close failures', async () => {
+    const shareDir = await makeTempDir('wcr-smb-poll-');
+    mockUserDataDir = await makeTempDir('wcr-userdata-poll-');
+
+    mockCloudConfig = {
+      cloudProvider: 'smb',
+      cloudStorage: true,
+      cloudUpload: false,
+      cloudAccountName: '',
+      cloudAccountPassword: '',
+      cloudGuildName: '',
+      smbRemotePath: shareDir,
+      remotePollIntervalSec: 30,
+      remoteCacheEnabled: false,
+      remoteCachePath: '',
+      remoteCacheMaxStorage: 10,
+      remoteClientId: 'client03',
+    };
+
+    const client = SmbRemoteClient.getInstance();
+    await client.configure();
+    expect(await client.ready()).toBe(true);
+
+    const priv = client as unknown as {
+      pollTimer: NodeJS.Timeout | null;
+      watchRearmTimer: NodeJS.Timeout | null;
+      shareWatcher: fs.FSWatcher | null;
+      startWatching: () => void;
+    };
+
+    expect(priv.pollTimer).not.toBeNull();
+
+    // Pausing during active combat recording clears the interval.
+    client.setRecordingActive(true);
+    expect(priv.pollTimer).toBeNull();
+
+    // Ending combat recording restores the poll interval.
+    client.setRecordingActive(false);
+    expect(priv.pollTimer).not.toBeNull();
+
+    // Unexpected close on shareWatcher schedules watchRearmTimer.
+    const activeWatcher = priv.shareWatcher;
+    activeWatcher?.emit('close');
+    activeWatcher?.close();
+    expect(priv.watchRearmTimer).not.toBeNull();
+
+    // Clear and force fs.watch to throw synchronously -> catch block must schedule watchRearmTimer.
+    if (priv.watchRearmTimer) {
+      clearTimeout(priv.watchRearmTimer);
+      priv.watchRearmTimer = null;
+    }
+    const watchSpy = jest.spyOn(fs, 'watch').mockImplementationOnce(() => {
+      throw new Error('simulated watch failure');
+    });
+    priv.startWatching();
+    expect(priv.watchRearmTimer).not.toBeNull();
+    watchSpy.mockRestore();
 
     client.dispose();
   });

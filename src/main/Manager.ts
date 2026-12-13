@@ -49,6 +49,7 @@ import {
   runRetailRecordingTest,
 } from '../utils/testButtonUtils';
 import VideoProcessQueue from './VideoProcessQueue';
+import RemoteStorageManager from 'storage/RemoteStorageManager';
 import LogHandler from 'parsing/LogHandler';
 import { PTTKeyPressEvent } from 'types/KeyTypesUIOHook';
 import { send } from './main';
@@ -620,6 +621,10 @@ export default class Manager {
    */
   private refreshRecStatus(status: RecStatus, msg = '') {
     send('updateRecStatus', status, msg);
+
+    const recordingActive =
+      status === RecStatus.Recording || status === RecStatus.Overrunning;
+    RemoteStorageManager.getInstance().setRecordingActive(recordingActive);
 
     if (LogHandler.activity && status === RecStatus.Recording) {
       pushActivityStatus(LogHandler.activity);

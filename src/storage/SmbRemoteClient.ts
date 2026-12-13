@@ -334,9 +334,12 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private clientId = '';
   private usage = 0;
   private limit = 0;
-  private storageLimitEnabled = false;
   private pollTimer: NodeJS.Timeout | null = null;
+  private pollIntervalMs = 0;
+  private recordingActive = false;
+  private lastRefreshAt = 0;
   private retryTimer: NodeJS.Timeout | null = null;
+  private resumeTimer: NodeJS.Timeout | null = null;
   private watchDebounceTimer: NodeJS.Timeout | null = null;
   private watchRearmTimer: NodeJS.Timeout | null = null;
   private shareWatcher: fs.FSWatcher | null = null;
@@ -369,9 +372,18 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
 
     powerMonitor?.on?.('resume', () => {
       if (!this.enabled) return;
-      console.info('[SmbRemoteClient] System resumed, refreshing SMB share');
-      this.startWatching();
-      void this.refreshVideos();
+      console.info(
+        '[SmbRemoteClient] System resumed, scheduling SMB watcher & share refresh',
+      );
+      if (this.resumeTimer) {
+        clearTimeout(this.resumeTimer);
+      }
+      this.resumeTimer = setTimeout(() => {
+        this.resumeTimer = null;
+        if (!this.enabled) return;
+        this.startWatching();
+        void this.refreshVideos();
+      }, 3000);
     });
   }
 
@@ -379,15 +391,84 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     return this.enabled && this.authenticated && this.authorized;
   }
 
-  public dispose(): void {
+  public setRecordingActive(active: boolean): void {
+    if (this.recordingActive === active) {
+      return;
+    }
+    this.recordingActive = active;
+
+    if (active) {
+      if (this.pollTimer) {
+        console.info(
+          '[SmbRemoteClient] Disabling SMB poll interval while recording is active',
+        );
+      }
+      this.stopPolling();
+      return;
+    }
+
+    if (
+      this.enabled &&
+      this.authenticated &&
+      this.authorized &&
+      this.pollIntervalMs > 0
+    ) {
+      console.info(
+        '[SmbRemoteClient] Re-enabling SMB poll interval after recording',
+      );
+      if (Date.now() - this.lastRefreshAt >= this.pollIntervalMs) {
+        this.refreshVideos().catch((err) =>
+          console.warn(
+            '[SmbRemoteClient] Post-recording poll catch-up failed:',
+            String(err),
+          ),
+        );
+      }
+      this.startPolling();
+    }
+  }
+
+  private stopPolling(): void {
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
+  }
+
+  private startPolling(): void {
+    this.stopPolling();
+    if (
+      this.recordingActive ||
+      !this.enabled ||
+      !this.authenticated ||
+      !this.authorized ||
+      this.pollIntervalMs <= 0
+    ) {
+      return;
+    }
+
+    this.pollTimer = setInterval(() => {
+      if (this.recordingActive) {
+        return;
+      }
+      this.refreshVideos().catch((err) =>
+        console.warn('[SmbRemoteClient] Poll refresh failed:', String(err)),
+      );
+    }, this.pollIntervalMs);
+  }
+
+  public dispose(): void {
+    this.stopPolling();
+    this.pollIntervalMs = 0;
 
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
+    }
+
+    if (this.resumeTimer) {
+      clearTimeout(this.resumeTimer);
+      this.resumeTimer = null;
     }
 
     if (this.watchDebounceTimer) {
@@ -401,8 +482,9 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     }
 
     if (this.shareWatcher) {
-      this.shareWatcher.close();
+      const watcher = this.shareWatcher;
       this.shareWatcher = null;
+      watcher.close();
     }
 
     this.enabled = false;
@@ -430,8 +512,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     this.enabled = cfg.cloudStorage && cfg.cloudProvider === 'smb';
     this.remotePath = cfg.smbRemotePath.trim();
     this.clientId = cfg.remoteClientId;
-    this.storageLimitEnabled = cfg.smbStorageLimit;
-    this.limit = cfg.smbStorageLimit ? cfg.smbMaxStorage * 1024 ** 3 : 0;
+    this.limit = 0;
     getSharedViewCache().resetLoadedState();
 
     if (!this.enabled) {
@@ -501,15 +582,12 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     // Watch share via SMB2 CHANGE_NOTIFY (Win32 ReadDirectoryChangesW).
     this.startWatching();
 
-    // Optional fallback safety-net poll (0 = pure CHANGE_NOTIFY).
-    if (cfg.remotePollIntervalSec > 0) {
-      const pollMs = Math.max(15, cfg.remotePollIntervalSec) * 1000;
-      this.pollTimer = setInterval(() => {
-        this.refreshVideos().catch((err) =>
-          console.warn('[SmbRemoteClient] Poll refresh failed:', String(err)),
-        );
-      }, pollMs);
-    }
+    // Optional fallback safety-net poll (0 = pure CHANGE_NOTIFY; paused while recording).
+    this.pollIntervalMs =
+      cfg.remotePollIntervalSec > 0
+        ? Math.max(15, cfg.remotePollIntervalSec) * 1000
+        : 0;
+    this.startPolling();
   }
 
   private withTimeout<T>(
@@ -530,10 +608,24 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     });
   }
 
+  private scheduleWatchRearm(delayMs = 10000): void {
+    if (!this.enabled || this.watchRearmTimer) {
+      return;
+    }
+
+    this.watchRearmTimer = setTimeout(() => {
+      this.watchRearmTimer = null;
+      if (this.enabled) {
+        this.startWatching();
+      }
+    }, delayMs);
+  }
+
   private startWatching(): void {
     if (this.shareWatcher) {
-      this.shareWatcher.close();
+      const prevWatcher = this.shareWatcher;
       this.shareWatcher = null;
+      prevWatcher.close();
     }
 
     if (!this.enabled || !this.remotePath) {
@@ -546,7 +638,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         this.remotePath,
       );
 
-      this.shareWatcher = fs.watch(
+      const watcher = fs.watch(
         this.remotePath,
         { recursive: true },
         (_eventType, filename) => {
@@ -577,27 +669,41 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         },
       );
 
-      this.shareWatcher.on('error', (err) => {
+      this.shareWatcher = watcher;
+
+      watcher.on('error', (err) => {
+        if (this.shareWatcher !== watcher) {
+          return;
+        }
         console.warn(
           '[SmbRemoteClient] CHANGE_NOTIFY watcher error, will re-arm:',
           String(err),
         );
-        if (this.shareWatcher) {
-          this.shareWatcher.close();
-          this.shareWatcher = null;
+        this.shareWatcher = null;
+        try {
+          watcher.close();
+        } catch {
+          // Ignore close error on broken handle.
         }
-        if (this.enabled && !this.watchRearmTimer) {
-          this.watchRearmTimer = setTimeout(() => {
-            this.watchRearmTimer = null;
-            this.startWatching();
-          }, 10000);
+        this.scheduleWatchRearm(10000);
+      });
+
+      watcher.on('close', () => {
+        if (this.shareWatcher !== watcher) {
+          return;
         }
+        console.warn(
+          '[SmbRemoteClient] CHANGE_NOTIFY watcher closed unexpectedly, will re-arm',
+        );
+        this.shareWatcher = null;
+        this.scheduleWatchRearm(10000);
       });
     } catch (err) {
       console.warn(
-        '[SmbRemoteClient] Failed starting CHANGE_NOTIFY watcher:',
+        '[SmbRemoteClient] Failed starting CHANGE_NOTIFY watcher, will re-arm:',
         String(err),
       );
+      this.scheduleWatchRearm(10000);
     }
   }
 
@@ -808,6 +914,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         const videos = await this.getVideos(preloadedEntries);
         send('setCloudVideos', videos);
       } finally {
+        this.lastRefreshAt = Date.now();
         this.loading = false;
         this.loadingText = undefined;
         this.loadingProgress = undefined;
@@ -1378,12 +1485,7 @@ foreach ($subName in $subDirs) {
       await fs.promises.rename(partJsonPath, jsonPath);
     }
 
-    let nextEntries: SmbDiscoveredEntry[] | undefined;
-    if (this.storageLimitEnabled && this.limit > 0) {
-      const scanned = await this.discoverEntries();
-      nextEntries = await this.runHousekeeping(scanned);
-    }
-    await this.refreshVideos(nextEntries);
+    await this.refreshVideos();
   }
 
   public async postVideo(): Promise<void> {
@@ -1588,62 +1690,5 @@ foreach ($subName in $subDirs) {
 
     await this.metadataCache.save();
     await this.refreshVideos();
-  }
-
-  private async runHousekeeping(
-    preloadedEntries?: SmbDiscoveredEntry[],
-  ): Promise<SmbDiscoveredEntry[]> {
-    const entries = preloadedEntries ?? (await this.discoverEntries());
-    if (!this.storageLimitEnabled || this.limit <= 0) {
-      return entries;
-    }
-
-    const totalBytes = entries.reduce((sum, e) => sum + e.mp4Size, 0);
-
-    if (totalBytes <= this.limit) {
-      return entries;
-    }
-
-    const bytesToFree = totalBytes - this.limit * 0.95;
-    let freed = 0;
-    const deletedKeys = new Set<string>();
-
-    const oldestFirst = [...entries].sort(
-      (a, b) => a.mp4MtimeMs - b.mp4MtimeMs,
-    );
-
-    for (const entry of oldestFirst) {
-      if (freed >= bytesToFree) {
-        break;
-      }
-
-      try {
-        const raw = await fs.promises.readFile(entry.jsonPath, 'utf-8');
-        const metadata = JSON.parse(raw) as Metadata;
-        if (metadata.protected) {
-          continue;
-        }
-
-        await fs.promises.unlink(entry.mp4Path);
-        await fs.promises.unlink(entry.jsonPath).catch(() => {});
-        this.metadataCache.delete(entry.remoteKey);
-        deletedKeys.add(entry.remoteKey);
-        freed += entry.mp4Size;
-      } catch (err) {
-        console.warn(
-          '[SmbRemoteClient] Housekeeping skipped entry:',
-          entry.remoteKey,
-          String(err),
-        );
-      }
-    }
-
-    if (freed > 0) {
-      await this.metadataCache.save();
-    }
-
-    return deletedKeys.size > 0
-      ? entries.filter((e) => !deletedKeys.has(e.remoteKey))
-      : entries;
   }
 }

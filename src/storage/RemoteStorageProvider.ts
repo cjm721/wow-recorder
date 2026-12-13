@@ -53,6 +53,12 @@ interface RemoteStorageProvider extends StorageClient {
    * and triggering background caching when configured.
    */
   resolvePlaybackSource(video: RendererVideo): Promise<string>;
+
+  /**
+   * Notify the provider when local combat recording starts or stops so
+   * periodic background polling can pause during active gameplay.
+   */
+  setRecordingActive?(active: boolean): void;
 }
 
 export default RemoteStorageProvider;

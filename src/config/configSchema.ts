@@ -74,8 +74,6 @@ export type ConfigurationSchema = {
   cloudProvider: CloudProvider;
   cloudUpload: boolean;
   smbRemotePath: string;
-  smbStorageLimit: boolean;
-  smbMaxStorage: number;
   remotePollIntervalSec: number;
   remoteCacheEnabled: boolean;
   remoteCachePath: string;
@@ -487,17 +485,6 @@ export const configSchema = {
     description: Phrase.SmbRemotePathDescription,
     type: 'string',
     default: '',
-  },
-  smbStorageLimit: {
-    description: Phrase.SmbStorageLimitDescription,
-    type: 'boolean',
-    default: false,
-  },
-  smbMaxStorage: {
-    description: Phrase.SmbMaxStorageDescription,
-    type: 'integer',
-    default: 100,
-    minimum: 1,
   },
   remotePollIntervalSec: {
     description: Phrase.RemotePollIntervalDescription,

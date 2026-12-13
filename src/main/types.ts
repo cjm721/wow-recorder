@@ -490,8 +490,6 @@ type CloudConfig = {
   cloudAccountPassword: string;
   cloudGuildName: string;
   smbRemotePath: string;
-  smbStorageLimit: boolean;
-  smbMaxStorage: number;
   remotePollIntervalSec: number;
   remoteCacheEnabled: boolean;
   remoteCachePath: string;
