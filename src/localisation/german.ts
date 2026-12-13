@@ -599,6 +599,14 @@ const GERMAN: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: 'Letzte Charaktere (zum Hinzufügen klicken):',
   [Phrase.RelevantCharactersToggleTooltip]: 'Filtert alle Ansichten und Aufnahme-Tabs auf Aufnahmen mit mindestens einem relevanten Charakter.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Füge zuerst Charaktere unter Einstellungen -> Anwendung -> Relevante Charaktere hinzu.',
+  [Phrase.CheckForUpdatesTooltip]: 'Klicken, um nach Updates zu suchen.',
+  [Phrase.CheckingForUpdatesTooltip]: 'Suche nach Updates...',
+  [Phrase.UpdateCheckUpToDateTitle]: 'Aktuell',
+  [Phrase.UpdateCheckUpToDateText]: 'Sie verwenden die neueste Version.',
+  [Phrase.UpdateCheckDownloadingTitle]: 'Update gefunden',
+  [Phrase.UpdateCheckDownloadingText]: 'Update wird im Hintergrund heruntergeladen. Sie werden benachrichtigt, sobald es installiert werden kann.',
+  [Phrase.UpdateCheckUnavailableText]: 'Update-Prüfungen sind nur in installierten Versionen verfügbar.',
+  [Phrase.UpdateCheckFailedTitle]: 'Update-Prüfung fehlgeschlagen',
 };
 
 export default GERMAN;

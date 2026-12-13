@@ -598,6 +598,14 @@ const FRENCH: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: 'Personnages récents (cliquez pour ajouter) :',
   [Phrase.RelevantCharactersToggleTooltip]: 'Filtre toutes les vues et les onglets Enregistrements sur les vidéos contenant au moins un personnage pertinent.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Ajoutez d\'abord des personnages dans Paramètres -> Application -> Personnages pertinents.',
+  [Phrase.CheckForUpdatesTooltip]: 'Cliquer pour vérifier les mises à jour.',
+  [Phrase.CheckingForUpdatesTooltip]: 'Recherche de mises à jour...',
+  [Phrase.UpdateCheckUpToDateTitle]: 'À jour',
+  [Phrase.UpdateCheckUpToDateText]: 'Vous utilisez la dernière version.',
+  [Phrase.UpdateCheckDownloadingTitle]: 'Mise à jour trouvée',
+  [Phrase.UpdateCheckDownloadingText]: 'Téléchargement de la mise à jour en arrière-plan. Vous serez invité à l\'installer une fois prête.',
+  [Phrase.UpdateCheckUnavailableText]: 'La vérification des mises à jour est uniquement disponible dans les versions installées.',
+  [Phrase.UpdateCheckFailedTitle]: 'Échec de la vérification',
 };
 
 export default FRENCH;

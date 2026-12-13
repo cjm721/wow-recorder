@@ -1,6 +1,6 @@
 {
-  "name": "WarcraftRecorder",
-  "description": "Warcraft Recorder",
+  "name": "WarcraftRecorder-CJsFork",
+  "description": "Warcraft Recorder - CJ's Fork",
   "keywords": [
     "world",
     "of",
@@ -47,8 +47,9 @@
     }
   },
   "build": {
-    "productName": "WarcraftRecorder",
-    "appId": "org.WarcraftRecorder",
+    "productName": "Warcraft Recorder - CJ's Fork",
+    "executableName": "WarcraftRecorder-CJsFork",
+    "appId": "org.WarcraftRecorder.CJsFork",
     "asar": true,
     "asarUnpack": "**\\**",
     "files": [
@@ -59,11 +60,12 @@
     "nsis": {
       "oneClick": true,
       "include": "installer.nsh",
-      "deleteAppDataOnUninstall": true
+      "deleteAppDataOnUninstall": true,
+      "shortcutName": "Warcraft Recorder - CJ's Fork"
     },
     "win": {
       "icon": "assets/icon.ico",
-      "artifactName": "WarcraftRecorder-Setup-${version}.exe",
+      "artifactName": "WarcraftRecorder-CJsFork-Setup-${version}.exe",
       "target": [
         "nsis"
       ]

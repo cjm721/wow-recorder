@@ -4,6 +4,25 @@ import icon from '../../assets/icon.png';
 
 const ipc = window.electron.ipcRenderer;
 
+const TitleBarButton = ({
+  children,
+  className,
+  ...props
+}: ComponentProps<'button'>) => {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'w-8 h-8 bg-transparent border-0 text-white text-base outline-none hover:bg-foreground',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+};
+
 export default function RendererTitleBar() {
   const clickedHide = () => {
     ipc.sendMessage('window', ['minimize']);
@@ -17,25 +36,6 @@ export default function RendererTitleBar() {
     ipc.sendMessage('window', ['quit']);
   };
 
-  const TitleBarButton = ({
-    children,
-    className,
-    ...props
-  }: ComponentProps<'button'>) => {
-    return (
-      <button
-        type="button"
-        className={cn(
-          'w-8 h-8 bg-transparent border-0 text-white text-base outline-none hover:bg-foreground',
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </button>
-    );
-  };
-
   return (
     <div
       id="title-bar"
@@ -46,7 +46,7 @@ export default function RendererTitleBar() {
         style={{ width: '20px', height: '20px', marginRight: 8 }}
       />
       <div className="text-popover-foreground font-semibold text-sm font-sans">
-        Warcraft Recorder
+        Warcraft Recorder - CJ&apos;s Fork
       </div>
       <div id="title-bar-btns" className="ml-auto absolute right-0 top-0">
         <TitleBarButton id="min-btn" onClick={clickedHide}>

@@ -599,6 +599,14 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: '最近角色（点击添加）：',
   [Phrase.RelevantCharactersToggleTooltip]: '将所有视图与录像标签筛选为包含至少一名相关角色的录像。',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: '请先在 设置 -> 应用 -> 相关角色 中添加角色。',
+  [Phrase.CheckForUpdatesTooltip]: '点击检查更新。',
+  [Phrase.CheckingForUpdatesTooltip]: '正在检查更新...',
+  [Phrase.UpdateCheckUpToDateTitle]: '已是最新版本',
+  [Phrase.UpdateCheckUpToDateText]: '您当前运行的是最新版本。',
+  [Phrase.UpdateCheckDownloadingTitle]: '发现更新',
+  [Phrase.UpdateCheckDownloadingText]: '正在后台下载更新，准备就绪后会提示您安装。',
+  [Phrase.UpdateCheckUnavailableText]: '仅在已安装版本中提供更新检查。',
+  [Phrase.UpdateCheckFailedTitle]: '检查更新失败',
 };
 
 export default CHINESE_SIMPLIFIED;

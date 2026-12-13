@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'child_process';
+import { ChildProcess, execFile, spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { app, powerMonitor } from 'electron';
@@ -33,6 +33,63 @@ const isIgnoredEntry = (name: string) =>
   name.startsWith('.Trash') ||
   name.startsWith('.wcr-probe-') ||
   name.endsWith('.part');
+
+const DOTNET_WATCHER_PS = `
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+$watchPath = $env:WCR_WATCH_PATH
+$parentPid = [int]$env:WCR_PARENT_PID
+$w = New-Object System.IO.FileSystemWatcher $watchPath
+$w.IncludeSubdirectories = $true
+$w.InternalBufferSize = 65536
+$w.NotifyFilter = [System.IO.NotifyFilters]'FileName,DirectoryName,LastWrite,Size'
+foreach ($evtName in @('Created','Changed','Deleted','Renamed')) {
+  Register-ObjectEvent $w $evtName -SourceIdentifier "Wcr$evtName" | Out-Null
+}
+Register-ObjectEvent $w Error -SourceIdentifier 'WcrError' | Out-Null
+$w.EnableRaisingEvents = $true
+[Console]::Out.WriteLine('READY')
+[Console]::Out.Flush()
+try {
+  while ($true) {
+    $ev = Wait-Event -Timeout 2
+    if ($ev) {
+      if ($ev.SourceIdentifier -eq 'WcrError') {
+        $ex = $ev.SourceEventArgs.GetException()
+        Remove-Event -EventIdentifier $ev.EventIdentifier
+        if ($ex -is [System.IO.InternalBufferOverflowException]) {
+          [Console]::Out.WriteLine('EVT:')
+          [Console]::Out.Flush()
+          continue
+        }
+        [Console]::Error.WriteLine($ex.Message)
+        exit 1
+      }
+      $name = $ev.SourceEventArgs.Name
+      Remove-Event -EventIdentifier $ev.EventIdentifier
+      if ($name) {
+        [Console]::Out.WriteLine("EVT:$name")
+        [Console]::Out.Flush()
+      }
+      continue
+    }
+    if ($parentPid -gt 0 -and -not (Get-Process -Id $parentPid -ErrorAction SilentlyContinue)) {
+      break
+    }
+  }
+} finally {
+  foreach ($id in @('WcrCreated','WcrChanged','WcrDeleted','WcrRenamed','WcrError')) {
+    Unregister-Event -SourceIdentifier $id -ErrorAction SilentlyContinue
+  }
+  $w.Dispose()
+}
+`;
+
+const DOTNET_WATCHER_ENCODED = Buffer.from(
+  DOTNET_WATCHER_PS,
+  'utf16le',
+).toString('base64');
 
 const sanitizePathSegment = (value: string) =>
   value.replace(/[<>:"/\\|?*]/g, '_').trim() || 'unknown';
@@ -343,6 +400,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private watchDebounceTimer: NodeJS.Timeout | null = null;
   private watchRearmTimer: NodeJS.Timeout | null = null;
   private shareWatcher: fs.FSWatcher | null = null;
+  private watchProc: ChildProcess | null = null;
   private refreshInFlight: Promise<void> | null = null;
   private refreshQueued = false;
   private lastError: string | undefined;
@@ -384,6 +442,10 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         this.startWatching();
         void this.refreshVideos();
       }, 3000);
+    });
+
+    app?.once?.('before-quit', () => {
+      this.stopWatching();
     });
   }
 
@@ -481,11 +543,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       this.watchRearmTimer = null;
     }
 
-    if (this.shareWatcher) {
-      const watcher = this.shareWatcher;
-      this.shareWatcher = null;
-      watcher.close();
-    }
+    this.stopWatching();
 
     this.enabled = false;
     this.authenticated = false;
@@ -621,14 +679,149 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     }, delayMs);
   }
 
-  private startWatching(): void {
+  private stopWatching(): void {
     if (this.shareWatcher) {
       const prevWatcher = this.shareWatcher;
       this.shareWatcher = null;
-      prevWatcher.close();
+      try {
+        prevWatcher.close();
+      } catch {
+        // Ignore close error on broken handle.
+      }
     }
 
+    if (this.watchProc) {
+      const proc = this.watchProc;
+      this.watchProc = null;
+      try {
+        proc.kill();
+      } catch {
+        // Ignore kill error if process already exited.
+      }
+    }
+  }
+
+  private handleWatchEvent(relPath: string): void {
+    if (relPath) {
+      const parts = relPath.split(/[\\/]/);
+      if (parts.some((p) => isIgnoredEntry(p))) {
+        return;
+      }
+    }
+
+    if (this.watchDebounceTimer) {
+      clearTimeout(this.watchDebounceTimer);
+    }
+
+    this.watchDebounceTimer = setTimeout(() => {
+      console.info(
+        '[SmbRemoteClient] SMB change detected, refreshing:',
+        relPath || '(root)',
+      );
+      this.refreshVideos().catch((err) =>
+        console.warn('[SmbRemoteClient] Watch refresh failed:', String(err)),
+      );
+    }, 1000);
+  }
+
+  private startDotNetWatching(): void {
+    this.stopWatching();
+
+    if (!this.enabled || !this.remotePath || process.platform !== 'win32') {
+      return;
+    }
+
+    console.info(
+      '[SmbRemoteClient] Starting .NET FileSystemWatcher on:',
+      this.remotePath,
+    );
+
+    const proc = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-EncodedCommand',
+        DOTNET_WATCHER_ENCODED,
+      ],
+      {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          WCR_WATCH_PATH: this.remotePath,
+          WCR_PARENT_PID: String(process.pid),
+        },
+      },
+    );
+
+    this.watchProc = proc;
+    let stdoutBuf = '';
+    let stderrBuf = '';
+
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      if (this.watchProc !== proc) {
+        return;
+      }
+      stdoutBuf += chunk.toString('utf8');
+      const lines = stdoutBuf.split(/\r?\n/);
+      stdoutBuf = lines.pop() ?? '';
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (line === 'READY') {
+          console.info(
+            '[SmbRemoteClient] .NET FileSystemWatcher active on:',
+            this.remotePath,
+          );
+        } else if (line.startsWith('EVT:')) {
+          this.handleWatchEvent(line.slice(4));
+        }
+      }
+    });
+
+    proc.stderr?.on('data', (chunk: Buffer) => {
+      stderrBuf += chunk.toString('utf8');
+    });
+
+    proc.on('error', (err) => {
+      if (this.watchProc !== proc) {
+        return;
+      }
+      console.warn(
+        '[SmbRemoteClient] .NET FileSystemWatcher process error, will re-arm:',
+        String(err),
+      );
+      this.watchProc = null;
+      this.scheduleWatchRearm(10000);
+    });
+
+    proc.on('exit', (code) => {
+      if (this.watchProc !== proc) {
+        return;
+      }
+      const errDetail = stderrBuf.trim();
+      console.warn(
+        '[SmbRemoteClient] .NET FileSystemWatcher exited unexpectedly, will re-arm:',
+        `code=${code}${errDetail ? ` (${errDetail})` : ''}`,
+      );
+      this.watchProc = null;
+      this.scheduleWatchRearm(10000);
+    });
+  }
+
+  private startWatching(): void {
+    this.stopWatching();
+
     if (!this.enabled || !this.remotePath) {
+      return;
+    }
+
+    // Electron 45's libuv fs.watch fails immediately with UNKNOWN (-4094) on
+    // Windows SMB UNC shares, so use .NET FileSystemWatcher directly for UNC.
+    if (process.platform === 'win32' && this.remotePath.startsWith('\\\\')) {
+      this.startDotNetWatching();
       return;
     }
 
@@ -642,49 +835,38 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         this.remotePath,
         { recursive: true },
         (_eventType, filename) => {
-          const rel = filename ? String(filename) : '';
-          if (rel) {
-            const parts = rel.split(/[\\/]/);
-            if (parts.some((p) => isIgnoredEntry(p))) {
-              return;
-            }
-          }
-
-          if (this.watchDebounceTimer) {
-            clearTimeout(this.watchDebounceTimer);
-          }
-
-          this.watchDebounceTimer = setTimeout(() => {
-            console.info(
-              '[SmbRemoteClient] SMB change detected, refreshing:',
-              rel || '(root)',
-            );
-            this.refreshVideos().catch((err) =>
-              console.warn(
-                '[SmbRemoteClient] Watch refresh failed:',
-                String(err),
-              ),
-            );
-          }, 1000);
+          this.handleWatchEvent(filename ? String(filename) : '');
         },
       );
 
       this.shareWatcher = watcher;
 
-      watcher.on('error', (err) => {
+      watcher.on('error', (err: NodeJS.ErrnoException) => {
         if (this.shareWatcher !== watcher) {
           return;
         }
-        console.warn(
-          '[SmbRemoteClient] CHANGE_NOTIFY watcher error, will re-arm:',
-          String(err),
-        );
         this.shareWatcher = null;
         try {
           watcher.close();
         } catch {
           // Ignore close error on broken handle.
         }
+
+        if (
+          process.platform === 'win32' &&
+          (err?.code === 'UNKNOWN' || err?.errno === -4094)
+        ) {
+          console.warn(
+            '[SmbRemoteClient] Native fs.watch failed with UNKNOWN (-4094), falling back to .NET FileSystemWatcher',
+          );
+          this.startDotNetWatching();
+          return;
+        }
+
+        console.warn(
+          '[SmbRemoteClient] CHANGE_NOTIFY watcher error, will re-arm:',
+          String(err),
+        );
         this.scheduleWatchRearm(10000);
       });
 
@@ -699,6 +881,17 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         this.scheduleWatchRearm(10000);
       });
     } catch (err) {
+      const errnoErr = err as NodeJS.ErrnoException;
+      if (
+        process.platform === 'win32' &&
+        (errnoErr?.code === 'UNKNOWN' || errnoErr?.errno === -4094)
+      ) {
+        console.warn(
+          '[SmbRemoteClient] Native fs.watch threw UNKNOWN (-4094), falling back to .NET FileSystemWatcher',
+        );
+        this.startDotNetWatching();
+        return;
+      }
       console.warn(
         '[SmbRemoteClient] Failed starting CHANGE_NOTIFY watcher, will re-arm:',
         String(err),

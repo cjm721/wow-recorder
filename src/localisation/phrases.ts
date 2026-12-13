@@ -596,6 +596,14 @@ enum Phrase {
   RelevantCharactersSuggestionsLabel,
   RelevantCharactersToggleTooltip,
   RelevantCharactersEmptyToggleTooltip,
+  CheckForUpdatesTooltip,
+  CheckingForUpdatesTooltip,
+  UpdateCheckUpToDateTitle,
+  UpdateCheckUpToDateText,
+  UpdateCheckDownloadingTitle,
+  UpdateCheckDownloadingText,
+  UpdateCheckUnavailableText,
+  UpdateCheckFailedTitle,
 }
 
 enum Language {

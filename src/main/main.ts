@@ -198,7 +198,7 @@ const setupTray = () => {
     },
   ]);
 
-  tray.setToolTip('Warcraft Recorder');
+  tray.setToolTip("Warcraft Recorder - CJ's Fork");
   tray.setContextMenu(contextMenu);
 
   tray.on('double-click', () => {
@@ -224,7 +224,7 @@ const createWindow = async () => {
     width: 1980 * 0.8,
     icon: getAssetPath('./icon/small-icon.png'),
     frame: false,
-    title: `Warcraft Recorder v${appVersion}`,
+    title: `Warcraft Recorder - CJ's Fork v${appVersion}`,
     webPreferences: {
       sandbox: true, // Good security practice.
       preload: path.join(__dirname, '../preload/preload.js'),
@@ -262,8 +262,8 @@ const createWindow = async () => {
 
     // This shows the correct version on a release build, not during development.
     const versionText = baseVersion
-      ? `Warcraft Recorder v${appVersion} (Base ${baseVersion})`
-      : `Warcraft Recorder v${appVersion}`;
+      ? `Warcraft Recorder - CJ's Fork v${appVersion} (Base ${baseVersion})`
+      : `Warcraft Recorder - CJ's Fork v${appVersion}`;
     window.webContents.send('updateVersionDisplay', versionText);
 
     const startMinimized = cfg.get<boolean>('startMinimized');

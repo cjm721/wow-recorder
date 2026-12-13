@@ -736,6 +736,14 @@ enum DialogType {
   DELETE,
 }
 
+type ManualUpdateCheckResult =
+  | { status: 'ready' }
+  | { status: 'checking' }
+  | { status: 'update-available'; version: string }
+  | { status: 'up-to-date'; version?: string }
+  | { status: 'unavailable' }
+  | { status: 'error'; message: string };
+
 export {
   RecStatus,
   SaveStatus,
@@ -810,4 +818,5 @@ export {
   InstantReplayData,
   InstantReplayState,
   DialogType,
+  ManualUpdateCheckResult,
 };
