@@ -594,7 +594,7 @@ const SPANISH: Translations = {
   [Phrase.StatusTitleSmb]: 'Recurso SMB',
   [Phrase.StatusDescrInvalidPath]: 'La ruta compartida SMB configurada falta o es inaccesible.',
   [Phrase.ChatNotSupportedForProvider]: 'El chat de vídeo solo está disponible al conectar con Warcraft Recorder Cloud.',
-  [Phrase.TogglesHeading]: 'Interruptores',
+  [Phrase.TogglesHeading]: 'Filtros globales',
   [Phrase.LocalPlusLabel]: 'Local+',
   [Phrase.LocalPlusTooltip]: 'Filtra todas las vistas y pestañas de Grabaciones a pulls que tengan puntos de vista locales y en la nube.',
   [Phrase.RelevantCharactersLabel]: 'Personajes relevantes',

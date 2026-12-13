@@ -595,7 +595,7 @@ const GERMAN: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB-Freigabe',
   [Phrase.StatusDescrInvalidPath]: 'Der konfigurierte SMB-Freigabepfad fehlt oder ist nicht erreichbar.',
   [Phrase.ChatNotSupportedForProvider]: 'Der Video-Chat ist nur mit Warcraft Recorder Cloud verfügbar.',
-  [Phrase.TogglesHeading]: 'Schalter',
+  [Phrase.TogglesHeading]: 'Globale Filter',
   [Phrase.LocalPlusLabel]: 'Local+',
   [Phrase.LocalPlusTooltip]: 'Filtert alle Ansichten und Aufnahme-Tabs auf Pulls mit lokalen und Cloud-Perspektiven.',
   [Phrase.RelevantCharactersLabel]: 'Relevante Charaktere',

@@ -1,6 +1,7 @@
 {
   "name": "WarcraftRecorder",
-  "version": "7.16.13",
+  "version": "1.0.0",
+  "baseVersion": "7.16.2",
   "description": "Warcraft Recorder",
   "main": "./dist/main/main.js",
   "author": {

@@ -595,7 +595,7 @@ const ENGLISH: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB Share',
   [Phrase.StatusDescrInvalidPath]: 'The configured SMB share path is missing or unreachable.',
   [Phrase.ChatNotSupportedForProvider]: 'Video chat is only available when connected to Warcraft Recorder Cloud.',
-  [Phrase.TogglesHeading]: 'Toggles',
+  [Phrase.TogglesHeading]: 'Global Filters',
   [Phrase.LocalPlusLabel]: 'Local+',
   [Phrase.LocalPlusTooltip]: 'Filter all views and Recordings tabs to pulls that have both local and cloud viewpoints.',
   [Phrase.RelevantCharactersLabel]: 'Relevant Characters',

@@ -595,7 +595,7 @@ const KOREAN: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB 공유',
   [Phrase.StatusDescrInvalidPath]: '구성된 SMB 공유 경로가 없거나 접근할 수 없습니다.',
   [Phrase.ChatNotSupportedForProvider]: '영상 채팅은 Warcraft Recorder 클라우드에 연결된 경우에만 사용할 수 있습니다.',
-  [Phrase.TogglesHeading]: '토글',
+  [Phrase.TogglesHeading]: '전역 필터',
   [Phrase.LocalPlusLabel]: 'Local+',
   [Phrase.LocalPlusTooltip]: '모든 보기와 녹화 탭을 로컬 및 클라우드 시점이 모두 있는 트라이로 필터링합니다.',
   [Phrase.RelevantCharactersLabel]: '관련 캐릭터',
