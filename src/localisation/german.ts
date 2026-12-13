@@ -249,7 +249,7 @@ const GERMAN: Translations = {
   [Phrase.CrashHappenedText]: 'Ein OBS Absturz ist aufgetreten und wurde sich von erholt. Dies sollte im Normalfall nicht passieren. Vielleicht möchtest du Hilfe suchen, in dem du deine Warcraft Recorder und OBS Logs im Discord teilst.',
   [Phrase.SettingsPageApplicationHeader]: 'Anwendung',
   [Phrase.SettingsPageGameHeader]: 'Spiel',
-  [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageProHeader]: 'Cloud',
   [Phrase.TestButtonHeading]: 'Wähle eine Kategorie zum testen.',
   [Phrase.SystemTrayOpen]: 'Öffnen',
   [Phrase.SystemTrayQuit]: 'Schließen',
@@ -595,6 +595,18 @@ const GERMAN: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB-Freigabe',
   [Phrase.StatusDescrInvalidPath]: 'Der konfigurierte SMB-Freigabepfad fehlt oder ist nicht erreichbar.',
   [Phrase.ChatNotSupportedForProvider]: 'Der Video-Chat ist nur mit Warcraft Recorder Cloud verfügbar.',
+  [Phrase.TogglesHeading]: 'Schalter',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: 'Filtert alle Ansichten und Aufnahme-Tabs auf Pulls mit lokalen und Cloud-Perspektiven.',
+  [Phrase.RelevantCharactersLabel]: 'Relevante Charaktere',
+  [Phrase.RelevantCharactersDescription]: 'Charaktere (Name-Server), die vom Seitenleisten-Schalter „Relevante Charaktere“ verwendet werden, um nur Aufnahmen mit ihnen anzuzeigen.',
+  [Phrase.RelevantCharactersPlaceholder]: 'Name-Server (z. B. Thrall-Illidan)',
+  [Phrase.RelevantCharactersAddButton]: 'Hinzufügen',
+  [Phrase.RelevantCharactersClearButton]: 'Leeren',
+  [Phrase.RelevantCharactersEmpty]: 'Noch keine relevanten Charaktere hinzugefügt.',
+  [Phrase.RelevantCharactersSuggestionsLabel]: 'Letzte Charaktere (zum Hinzufügen klicken):',
+  [Phrase.RelevantCharactersToggleTooltip]: 'Filtert alle Ansichten und Aufnahme-Tabs auf Aufnahmen mit mindestens einem relevanten Charakter.',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Füge zuerst Charaktere unter Einstellungen -> Anwendung -> Relevante Charaktere hinzu.',
 };
 
 export default GERMAN;

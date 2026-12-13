@@ -26,6 +26,7 @@ import LocaleSettings from './LocaleSettings';
 import WindowsSettings from './WindowsSettings';
 import { Phrase } from 'localisation/phrases';
 import ManualSettings from './ManualSettings';
+import RelevantCharactersSettings from './RelevantCharactersSettings';
 
 interface IProps {
   recorderStatus: RecStatus;
@@ -136,6 +137,21 @@ const SettingsPage: React.FC<IProps> = (props: IProps) => {
                   setConfig={setConfig}
                   appState={appState}
                   setAppState={setAppState}
+                />
+              </div>
+              <div>
+                <CategoryHeading>
+                  {getLocalePhrase(
+                    appState.language,
+                    Phrase.RelevantCharactersLabel,
+                  )}
+                </CategoryHeading>
+                <Separator className="mt-2 mb-4" />
+                <RelevantCharactersSettings
+                  appState={appState}
+                  config={config}
+                  setConfig={setConfig}
+                  videoState={videoState}
                 />
               </div>
             </div>

@@ -33,11 +33,14 @@ import SearchBar from './SearchBar';
 import VideoMarkerToggles from './VideoMarkerToggles';
 import { useSettings } from './useSettings';
 import {
+  buildRelevantCharacterKeySet,
   findClipParent,
   getFriendlyCodecName,
   getVideoCategoryFilter,
   getVideoParent,
   getVideoStorageFilter,
+  hasLocalAndCloudViewpoints,
+  hasRelevantCharacterInGroup,
   lockVideos,
   povDiskFirstNameSort,
 } from './rendererutils';
@@ -73,6 +76,7 @@ interface IProps {
   setAppState: Dispatch<SetStateAction<AppState>>;
   persistentProgressRef: RefObject<number>;
   playerHeightRef: RefObject<number>;
+  relevantCharacters: string[];
 }
 
 /**
@@ -87,6 +91,7 @@ const CategoryPage = (props: IProps) => {
     setAppState,
     persistentProgressRef,
     playerHeightRef,
+    relevantCharacters,
   } = props;
 
   const {
@@ -96,6 +101,8 @@ const CategoryPage = (props: IProps) => {
     dateRangeFilter,
     cloudStatus,
     storageFilter,
+    localPlusFilter,
+    relevantCharactersFilter,
     chatOpen,
   } = appState;
 
@@ -135,10 +142,32 @@ const CategoryPage = (props: IProps) => {
 
   // Filter by storage type before we apply grouping.
   const correlatedState = useMemo(() => {
-    const storageFilterFn = getVideoStorageFilter(storageFilter);
+    const effectiveFilter = localPlusFilter
+      ? StorageFilter.BOTH
+      : storageFilter;
+    const storageFilterFn = getVideoStorageFilter(effectiveFilter);
     const storageFilteredState = categoryState.filter(storageFilterFn);
-    return VideoCorrelator.correlate(storageFilteredState);
-  }, [categoryState, storageFilter]);
+    let correlated = VideoCorrelator.correlate(storageFilteredState);
+
+    if (localPlusFilter) {
+      correlated = correlated.filter(hasLocalAndCloudViewpoints);
+    }
+
+    if (relevantCharactersFilter) {
+      const relevantKeys = buildRelevantCharacterKeySet(relevantCharacters);
+      correlated = correlated.filter((v) =>
+        hasRelevantCharacterInGroup(v, relevantKeys),
+      );
+    }
+
+    return correlated;
+  }, [
+    categoryState,
+    storageFilter,
+    localPlusFilter,
+    relevantCharactersFilter,
+    relevantCharacters,
+  ]);
 
   // Now apply filtering based on search tags and date range. Build a lookup
   // map here for efficient finding of the parent row of a video, which is a

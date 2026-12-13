@@ -56,6 +56,7 @@ import CloudStatusCard from './containers/ApplicationStatusCard/CloudStatusCard'
 import { Phrase } from 'localisation/phrases';
 import PatreonButton from './PatreonButton';
 import { Button } from './components/Button/Button';
+import Switch from './components/Switch/Switch';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import DiagnosticsDialog from './DiagnosticsDialog';
 import { cn } from './components/utils';
@@ -81,6 +82,8 @@ interface IProps {
   setPreviewEnabled: Dispatch<SetStateAction<boolean>>;
   instantReplayState: InstantReplayState;
   setInstantReplayState: Dispatch<SetStateAction<InstantReplayState>>;
+  onToggleLocalPlus: (enabled: boolean) => void;
+  onToggleRelevantCharacters: (enabled: boolean) => void;
 }
 
 const SideMenu = (props: IProps) => {
@@ -103,6 +106,8 @@ const SideMenu = (props: IProps) => {
     setPreviewEnabled,
     instantReplayState,
     setInstantReplayState,
+    onToggleLocalPlus,
+    onToggleRelevantCharacters,
   } = props;
 
   const [appVersion, setAppVersion] = useState<string>();
@@ -290,12 +295,17 @@ const SideMenu = (props: IProps) => {
     const numTotalVideos = Object.values(videoCounters).reduce((t, v) => t + v);
     const numCategoryVideos = videoCounters[tabCategory];
 
+    const hasSidebarFilter =
+      appState.localPlusFilter || appState.relevantCharactersFilter;
+
     const forceShowManual =
-      tabCategory === VideoCategory.Manual && config.manualRecord;
+      !hasSidebarFilter &&
+      tabCategory === VideoCategory.Manual &&
+      config.manualRecord;
 
     if (
-      config.hideEmptyCategories && // Hide empty categories is enabled.
-      numTotalVideos > 0 && // Only hide categories if there are atleast some videos.
+      (config.hideEmptyCategories || hasSidebarFilter) && // Hide empty categories is enabled or a sidebar filter is active.
+      (numTotalVideos > 0 || hasSidebarFilter) && // Only hide categories if there are atleast some videos (or always when sidebar filter is active).
       !forceShowManual && // Always show manual if manual recording is enabled, it has buttons on it.
       numCategoryVideos < 1 // If this category has no videos, so hide it.
     ) {
@@ -428,6 +438,21 @@ const SideMenu = (props: IProps) => {
     });
   };
 
+  const handleToggleLocalPlus = (enabled: boolean) => {
+    onToggleLocalPlus(enabled);
+  };
+
+  const hasRelevantCharactersConfigured =
+    (config.relevantCharacters || []).length > 0;
+
+  const relevantCharactersToggleDisabled =
+    !appState.relevantCharactersFilter && !hasRelevantCharactersConfigured;
+
+  const handleToggleRelevantCharacters = (enabled: boolean) => {
+    if (enabled && !hasRelevantCharactersConfigured) return;
+    onToggleRelevantCharacters(enabled);
+  };
+
   const mythicPlusIcon = <FontAwesomeIcon icon={faDungeon} size="xl" />;
   const raidsIcon = <FontAwesomeIcon icon={faDragon} size="lg" />;
 
@@ -493,6 +518,84 @@ const SideMenu = (props: IProps) => {
           {renderCategoryTab(VideoCategory.Manual, <HardHat />)}
           {renderCategoryTab(VideoCategory.Clips, <Clapperboard />)}
         </Menu>
+        <Separator className="my-5" />
+        <div className="flex flex-col w-full gap-y-2">
+          <Menu.Label>
+            {getLocalePhrase(language, Phrase.TogglesHeading)}
+          </Menu.Label>
+          <Tooltip content={getLocalePhrase(language, Phrase.LocalPlusTooltip)}>
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => handleToggleLocalPlus(!appState.localPlusFilter)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleToggleLocalPlus(!appState.localPlusFilter);
+                }
+              }}
+              className="flex items-center justify-between px-4 py-1.5 w-full rounded-md hover:bg-secondary/40 cursor-pointer"
+            >
+              <span className="text-sm font-semibold text-foreground select-none">
+                {getLocalePhrase(language, Phrase.LocalPlusLabel)}
+              </span>
+              <Switch
+                checked={appState.localPlusFilter}
+                onCheckedChange={handleToggleLocalPlus}
+                onClick={(e) => e.stopPropagation()}
+                className="h-5 w-9 [&>span]:h-4 [&>span]:w-4 [&>span]:data-[state=checked]:translate-x-4"
+              />
+            </div>
+          </Tooltip>
+          <Tooltip
+            content={getLocalePhrase(
+              language,
+              relevantCharactersToggleDisabled
+                ? Phrase.RelevantCharactersEmptyToggleTooltip
+                : Phrase.RelevantCharactersToggleTooltip,
+            )}
+          >
+            <div
+              role="button"
+              tabIndex={relevantCharactersToggleDisabled ? -1 : 0}
+              onClick={() => {
+                if (!relevantCharactersToggleDisabled) {
+                  handleToggleRelevantCharacters(
+                    !appState.relevantCharactersFilter,
+                  );
+                }
+              }}
+              onKeyDown={(e) => {
+                if (
+                  !relevantCharactersToggleDisabled &&
+                  (e.key === 'Enter' || e.key === ' ')
+                ) {
+                  e.preventDefault();
+                  handleToggleRelevantCharacters(
+                    !appState.relevantCharactersFilter,
+                  );
+                }
+              }}
+              className={cn(
+                'flex items-center justify-between px-4 py-1.5 w-full rounded-md',
+                relevantCharactersToggleDisabled
+                  ? 'opacity-50 cursor-not-allowed'
+                  : 'hover:bg-secondary/40 cursor-pointer',
+              )}
+            >
+              <span className="text-sm font-semibold text-foreground select-none whitespace-nowrap overflow-hidden text-ellipsis mr-2">
+                {getLocalePhrase(language, Phrase.RelevantCharactersLabel)}
+              </span>
+              <Switch
+                checked={appState.relevantCharactersFilter}
+                disabled={relevantCharactersToggleDisabled}
+                onCheckedChange={handleToggleRelevantCharacters}
+                onClick={(e) => e.stopPropagation()}
+                className="h-5 w-9 [&>span]:h-4 [&>span]:w-4 [&>span]:data-[state=checked]:translate-x-4"
+              />
+            </div>
+          </Tooltip>
+        </div>
         <Separator className="my-5" />
         <Menu
           initialValue={

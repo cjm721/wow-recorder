@@ -255,7 +255,7 @@ const RUSSIAN: Translations = {
   [Phrase.CrashHappenedText]: 'Произошла ошибка. Из-за этого видео могут быть потеряны. Вы можете обратиться за помощью, поделившись журналами WCR и OBS в Discord.',
   [Phrase.SettingsPageApplicationHeader]: 'Приложение',
   [Phrase.SettingsPageGameHeader]: 'Игра',
-  [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageProHeader]: 'Облако',
   [Phrase.TestButtonHeading]: 'Выберите категорию для теста',
   [Phrase.SystemTrayOpen]: 'Открыть',
   [Phrase.SystemTrayQuit]: 'Выход',
@@ -594,6 +594,18 @@ const RUSSIAN: Translations = {
   [Phrase.StatusTitleSmb]: 'Папка SMB',
   [Phrase.StatusDescrInvalidPath]: 'Указанный путь к папке SMB отсутствует или недоступен.',
   [Phrase.ChatNotSupportedForProvider]: 'Чат видео доступен только при подключении к Warcraft Recorder Cloud.',
+  [Phrase.TogglesHeading]: 'Переключатели',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: 'Фильтровать все экраны и вкладки Записей только по пулам, где есть и локальные, и облачные записи.',
+  [Phrase.RelevantCharactersLabel]: 'Нужные персонажи',
+  [Phrase.RelevantCharactersDescription]: 'Персонажи (Имя-Сервер), используемые переключателем на боковой панели для показа только записей с их участием.',
+  [Phrase.RelevantCharactersPlaceholder]: 'Имя-Сервер (напр. Thrall-Illidan)',
+  [Phrase.RelevantCharactersAddButton]: 'Добавить',
+  [Phrase.RelevantCharactersClearButton]: 'Очистить',
+  [Phrase.RelevantCharactersEmpty]: 'Нужные персонажи ещё не добавлены.',
+  [Phrase.RelevantCharactersSuggestionsLabel]: 'Недавние персонажи (нажмите, чтобы добавить):',
+  [Phrase.RelevantCharactersToggleTooltip]: 'Фильтровать все экраны и вкладки Записей по записям с хотя бы одним нужным персонажем.',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Сначала добавьте персонажей в Настройки -> Приложение -> Нужные персонажи.',
 };
 
 export default RUSSIAN;

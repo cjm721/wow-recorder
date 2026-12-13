@@ -19,7 +19,7 @@ interface IProps {
 
 const StorageFilterToggle = (props: IProps) => {
   const { appState, setAppState, categoryState } = props;
-  const { storageFilter, language } = appState;
+  const { storageFilter, localPlusFilter, language } = appState;
 
   const hasDisk = categoryState.filter((rv) => !rv.cloud).length > 0;
   const hasCloud = categoryState.filter((rv) => rv.cloud).length > 0;
@@ -45,7 +45,10 @@ const StorageFilterToggle = (props: IProps) => {
       variant="outline"
       className="border border-background"
     >
-      <ToggleGroupItem value={StorageFilter.DISK} disabled={!hasDisk}>
+      <ToggleGroupItem
+        value={StorageFilter.DISK}
+        disabled={localPlusFilter || !hasDisk}
+      >
         <Tooltip
           content={getLocalePhrase(language, Phrase.ShowDiskOnlyTooltip)}
           onClick={() => {}}
@@ -54,7 +57,10 @@ const StorageFilterToggle = (props: IProps) => {
         </Tooltip>
       </ToggleGroupItem>
 
-      <ToggleGroupItem value={StorageFilter.CLOUD} disabled={!hasCloud}>
+      <ToggleGroupItem
+        value={StorageFilter.CLOUD}
+        disabled={localPlusFilter || !hasCloud}
+      >
         <Tooltip
           content={getLocalePhrase(language, Phrase.ShowCloudOnlyTooltip)}
           onClick={() => {}}

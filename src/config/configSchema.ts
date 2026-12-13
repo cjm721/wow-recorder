@@ -123,6 +123,7 @@ export type ConfigurationSchema = {
   validateLogPaths: boolean;
   validateNtfs: boolean;
   characterUploadFilters: CharacterFilter[];
+  relevantCharacters: string[];
   showAllGamesLogPathSettings: boolean;
 };
 
@@ -738,6 +739,11 @@ export const configSchema = {
   },
   characterUploadFilters: {
     description: Phrase.Unknown, // Not actually exposed.
+    type: 'array',
+    default: [],
+  },
+  relevantCharacters: {
+    description: Phrase.RelevantCharactersDescription,
     type: 'array',
     default: [],
   },

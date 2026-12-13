@@ -971,6 +971,88 @@ const getVideoStorageFilter = (filter: StorageFilter) => {
   return () => true;
 };
 
+/**
+ * Returns true if the correlated pull has both a local disk recording
+ * and at least one cloud viewpoint.
+ */
+const hasLocalAndCloudViewpoints = (video: RendererVideo): boolean => {
+  const group = [video, ...video.multiPov];
+  return group.some((rv) => !rv.cloud) && group.some((rv) => rv.cloud);
+};
+
+const normalizeRealmKey = (realm: string): string =>
+  realm.replace(/[\s'-]/g, '').toLowerCase();
+
+const parseCharacterNameRealm = (
+  entry: string,
+): { name: string; realm: string } | null => {
+  const trimmed = entry.trim();
+  const dashIdx = trimmed.indexOf('-');
+  if (dashIdx <= 0 || dashIdx === trimmed.length - 1) {
+    return null;
+  }
+
+  const name = trimmed.slice(0, dashIdx).trim();
+  const realm = trimmed.slice(dashIdx + 1).trim();
+  if (!name || !realm) {
+    return null;
+  }
+
+  return { name, realm };
+};
+
+const normalizeCharacterKey = (name: string, realm: string): string =>
+  `${name.trim().toLowerCase()}-${normalizeRealmKey(realm)}`;
+
+const buildRelevantCharacterKeySet = (entries: string[]): Set<string> => {
+  const keys = new Set<string>();
+  entries.forEach((entry) => {
+    const parsed = parseCharacterNameRealm(entry);
+    if (parsed) {
+      keys.add(normalizeCharacterKey(parsed.name, parsed.realm));
+    }
+  });
+  return keys;
+};
+
+const isRelevantCombatant = (
+  combatant: RawCombatant | undefined,
+  keys: Set<string>,
+): boolean => {
+  if (!combatant?._name || !combatant?._realm) {
+    return false;
+  }
+  return keys.has(normalizeCharacterKey(combatant._name, combatant._realm));
+};
+
+const hasRelevantCharacterInVideo = (
+  video: RendererVideo,
+  keys: Set<string>,
+): boolean => {
+  if (keys.size === 0) {
+    return false;
+  }
+
+  if (isRelevantCombatant(video.player, keys)) {
+    return true;
+  }
+
+  return (video.combatants || []).some((c) => isRelevantCombatant(c, keys));
+};
+
+const hasRelevantCharacterInGroup = (
+  video: RendererVideo,
+  keys: Set<string>,
+): boolean => {
+  if (keys.size === 0) {
+    return false;
+  }
+
+  return [video, ...video.multiPov].some((rv) =>
+    hasRelevantCharacterInVideo(rv, keys),
+  );
+};
+
 const getFirstInCategory = (
   videos: RendererVideo[],
   category: VideoCategory,
@@ -1325,6 +1407,11 @@ export {
   getSpecClass,
   raidResultToPercent,
   getVideoStorageFilter,
+  hasLocalAndCloudViewpoints,
+  parseCharacterNameRealm,
+  normalizeCharacterKey,
+  buildRelevantCharacterKeySet,
+  hasRelevantCharacterInGroup,
   getAudioSourceChoices,
   getKeyPressEventString,
   videoMatch,

@@ -255,7 +255,7 @@ const SPANISH: Translations = {
   [Phrase.CrashHappenedText]: 'Se ha producido un error. Esto puede provocar la pérdida de vídeos. Si necesitas ayuda, comparte tus registros de WCR y OBS en Discord.',
   [Phrase.SettingsPageApplicationHeader]: 'Aplicación',
   [Phrase.SettingsPageGameHeader]: 'Juego',
-  [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageProHeader]: 'Nube',
   [Phrase.TestButtonHeading]: 'Selecciona una categoría para probar',
   [Phrase.SystemTrayOpen]: 'Abrir',
   [Phrase.SystemTrayQuit]: 'Salir',
@@ -594,6 +594,18 @@ const SPANISH: Translations = {
   [Phrase.StatusTitleSmb]: 'Recurso SMB',
   [Phrase.StatusDescrInvalidPath]: 'La ruta compartida SMB configurada falta o es inaccesible.',
   [Phrase.ChatNotSupportedForProvider]: 'El chat de vídeo solo está disponible al conectar con Warcraft Recorder Cloud.',
+  [Phrase.TogglesHeading]: 'Interruptores',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: 'Filtra todas las vistas y pestañas de Grabaciones a pulls que tengan puntos de vista locales y en la nube.',
+  [Phrase.RelevantCharactersLabel]: 'Personajes relevantes',
+  [Phrase.RelevantCharactersDescription]: 'Personajes (Nombre-Servidor) usados por el interruptor lateral Personajes relevantes para mostrar solo grabaciones en las que participan.',
+  [Phrase.RelevantCharactersPlaceholder]: 'Nombre-Servidor (p. ej. Thrall-Illidan)',
+  [Phrase.RelevantCharactersAddButton]: 'Añadir',
+  [Phrase.RelevantCharactersClearButton]: 'Limpiar',
+  [Phrase.RelevantCharactersEmpty]: 'Aún no se han añadido personajes relevantes.',
+  [Phrase.RelevantCharactersSuggestionsLabel]: 'Personajes recientes (haz clic para añadir):',
+  [Phrase.RelevantCharactersToggleTooltip]: 'Filtra todas las vistas y pestañas de Grabaciones a vídeos con al menos un personaje relevante.',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Añade personajes primero en Ajustes -> Aplicación -> Personajes relevantes.',
 };
 
 export default SPANISH;

@@ -255,7 +255,7 @@ const ITALIAN: Translations = {
   [Phrase.CrashHappenedText]: 'Si è verificato un errore. Alcuni video potrebbero essere andati persi. Puoi chiedere aiuto condividendo i log di WCR e OBS su Discord.',
   [Phrase.SettingsPageApplicationHeader]: 'Applicazione',
   [Phrase.SettingsPageGameHeader]: 'Gioco',
-  [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageProHeader]: 'Cloud',
   [Phrase.TestButtonHeading]: 'Seleziona una categoria da testare',
   [Phrase.SystemTrayOpen]: 'Apri',
   [Phrase.SystemTrayQuit]: 'Esci',
@@ -594,6 +594,18 @@ const ITALIAN: Translations = {
   [Phrase.StatusTitleSmb]: 'Condivisione SMB',
   [Phrase.StatusDescrInvalidPath]: 'Il percorso di condivisione SMB configurato è mancante o non raggiungibile.',
   [Phrase.ChatNotSupportedForProvider]: 'La chat video è disponibile solo con Warcraft Recorder Cloud.',
+  [Phrase.TogglesHeading]: 'Filtri rapidi',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: 'Filtra tutte le viste e le schede Registrazioni ai pull che hanno sia visuali locali che cloud.',
+  [Phrase.RelevantCharactersLabel]: 'Personaggi rilevanti',
+  [Phrase.RelevantCharactersDescription]: 'Personaggi (Nome-Server) usati dall\'interruttore laterale Personaggi rilevanti per mostrare solo le registrazioni che li includono.',
+  [Phrase.RelevantCharactersPlaceholder]: 'Nome-Server (es. Thrall-Illidan)',
+  [Phrase.RelevantCharactersAddButton]: 'Aggiungi',
+  [Phrase.RelevantCharactersClearButton]: 'Cancella',
+  [Phrase.RelevantCharactersEmpty]: 'Nessun personaggio rilevante ancora aggiunto.',
+  [Phrase.RelevantCharactersSuggestionsLabel]: 'Personaggi recenti (clicca per aggiungere):',
+  [Phrase.RelevantCharactersToggleTooltip]: 'Filtra tutte le viste e le schede Registrazioni alle registrazioni che contengono almeno un personaggio rilevante.',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Aggiungi prima i personaggi in Impostazioni -> Applicazione -> Personaggi rilevanti.',
 };
 
 export default ITALIAN;

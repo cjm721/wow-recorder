@@ -255,7 +255,7 @@ const FRENCH: Translations = {
   [Phrase.CrashHappenedText]: 'Une erreur est survenue. Cela peut entraîner la perte de vidéos. Vous pouvez demander de l\'aide en partageant vos logs WCR et OBS sur Discord.',
   [Phrase.SettingsPageApplicationHeader]: 'Application',
   [Phrase.SettingsPageGameHeader]: 'Jeu',
-  [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageProHeader]: 'Cloud',
   [Phrase.TestButtonHeading]: 'Sélectionner une catégorie à tester',
   [Phrase.SystemTrayOpen]: 'Ouvrir',
   [Phrase.SystemTrayQuit]: 'Quitter',
@@ -594,6 +594,18 @@ const FRENCH: Translations = {
   [Phrase.StatusTitleSmb]: 'Partage SMB',
   [Phrase.StatusDescrInvalidPath]: 'Le chemin de partage SMB configuré est manquant ou inaccessible.',
   [Phrase.ChatNotSupportedForProvider]: 'Le chat vidéo n\'est disponible qu\'avec Warcraft Recorder Cloud.',
+  [Phrase.TogglesHeading]: 'Filtres rapides',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: 'Filtre toutes les vues et les onglets Enregistrements sur les pulls ayant des points de vue locaux et cloud.',
+  [Phrase.RelevantCharactersLabel]: 'Personnages pertinents',
+  [Phrase.RelevantCharactersDescription]: 'Personnages (Nom-Serveur) utilisés par le filtre latéral Personnages pertinents pour n\'afficher que les enregistrements qui les incluent.',
+  [Phrase.RelevantCharactersPlaceholder]: 'Nom-Serveur (ex. Thrall-Illidan)',
+  [Phrase.RelevantCharactersAddButton]: 'Ajouter',
+  [Phrase.RelevantCharactersClearButton]: 'Effacer',
+  [Phrase.RelevantCharactersEmpty]: 'Aucun personnage pertinent ajouté pour l\'instant.',
+  [Phrase.RelevantCharactersSuggestionsLabel]: 'Personnages récents (cliquez pour ajouter) :',
+  [Phrase.RelevantCharactersToggleTooltip]: 'Filtre toutes les vues et les onglets Enregistrements sur les vidéos contenant au moins un personnage pertinent.',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Ajoutez d\'abord des personnages dans Paramètres -> Application -> Personnages pertinents.',
 };
 
 export default FRENCH;

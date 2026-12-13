@@ -255,7 +255,7 @@ const ENGLISH: Translations = {
   [Phrase.CrashHappenedText]: 'An error has occured. This can result in dropped videos. You may wish to seek help by sharing your WCR and OBS logs in discord.',
   [Phrase.SettingsPageApplicationHeader]: 'Application',
   [Phrase.SettingsPageGameHeader]: 'Game',
-  [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageProHeader]: 'Cloud',
   [Phrase.TestButtonHeading]: 'Select a category to test',
   [Phrase.SystemTrayOpen]: 'Open',
   [Phrase.SystemTrayQuit]: 'Quit',
@@ -595,6 +595,18 @@ const ENGLISH: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB Share',
   [Phrase.StatusDescrInvalidPath]: 'The configured SMB share path is missing or unreachable.',
   [Phrase.ChatNotSupportedForProvider]: 'Video chat is only available when connected to Warcraft Recorder Cloud.',
+  [Phrase.TogglesHeading]: 'Toggles',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: 'Filter all views and Recordings tabs to pulls that have both local and cloud viewpoints.',
+  [Phrase.RelevantCharactersLabel]: 'Relevant Characters',
+  [Phrase.RelevantCharactersDescription]: 'Characters (Name-Server) used by the sidebar Relevant Characters toggle to show only recordings that include them.',
+  [Phrase.RelevantCharactersPlaceholder]: 'Name-Server (e.g. Thrall-Illidan)',
+  [Phrase.RelevantCharactersAddButton]: 'Add',
+  [Phrase.RelevantCharactersClearButton]: 'Clear',
+  [Phrase.RelevantCharactersEmpty]: 'No relevant characters added yet.',
+  [Phrase.RelevantCharactersSuggestionsLabel]: 'Recent characters (click to add):',
+  [Phrase.RelevantCharactersToggleTooltip]: 'Filter all views and Recordings tabs to recordings containing at least one Relevant Character.',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Add characters in Settings -> Application -> Relevant Characters first.',
 };
 
 export default ENGLISH;

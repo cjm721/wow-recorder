@@ -23,10 +23,15 @@ import RendererTitleBar from './RendererTitleBar';
 import './App.css';
 import { useSettings } from './useSettings';
 import {
+  buildRelevantCharacterKeySet,
   getCategoryFromConfig,
+  getVideoCategoryFilter,
+  hasLocalAndCloudViewpoints,
+  hasRelevantCharacterInGroup,
   videoMatch,
   videoMatchName,
 } from './rendererutils';
+import VideoCorrelator from './VideoCorrelator';
 import { TooltipProvider } from './components/Tooltip/Tooltip';
 import Toaster from './components/Toast/Toaster';
 import SideMenu from './SideMenu';
@@ -99,6 +104,12 @@ const WarcraftRecorder = () => {
     // The storage filter.
     storageFilter: StorageFilter.BOTH,
 
+    // Filter to pulls with both local and cloud viewpoints.
+    localPlusFilter: false,
+
+    // Filter to pulls involving any configured Relevant Character.
+    relevantCharactersFilter: false,
+
     // We use this to conditionally hide the recording preview.
     videoFullScreen: false,
 
@@ -146,10 +157,12 @@ const WarcraftRecorder = () => {
       open: null,
     });
 
-  // The counters for display on the side menu. It's convient to keep these
-  // seperate to the video state so we can apply filtering without changing the
-  // counters.
-  const videoCounters = useMemo<Record<VideoCategory, number>>(() => {
+  const getCategoryVideoCounters = (
+    videos: RendererVideo[],
+    onlyLocalPlus: boolean,
+    onlyRelevantCharacters: boolean,
+    relevantCharactersList: string[],
+  ): Record<VideoCategory, number> => {
     const counts = {
       [VideoCategory.TwoVTwo]: 0,
       [VideoCategory.ThreeVThree]: 0,
@@ -167,14 +180,143 @@ const WarcraftRecorder = () => {
     // count different points of view of the same activity multiple times.
     const seen: string[] = [];
 
-    videoState.forEach((rv) => {
+    if (onlyLocalPlus || onlyRelevantCharacters) {
+      const relevantKeys = onlyRelevantCharacters
+        ? buildRelevantCharacterKeySet(relevantCharactersList)
+        : new Set<string>();
+
+      Object.values(VideoCategory).forEach((cat) => {
+        const catVideos = videos.filter(getVideoCategoryFilter(cat));
+        let groups = VideoCorrelator.correlate(catVideos);
+
+        if (onlyLocalPlus) {
+          groups = groups.filter(hasLocalAndCloudViewpoints);
+        }
+
+        if (onlyRelevantCharacters) {
+          groups = groups.filter((group) =>
+            hasRelevantCharacterInGroup(group, relevantKeys),
+          );
+        }
+
+        groups.forEach((group) => {
+          [group, ...group.multiPov].forEach((rv) => {
+            if (seen.includes(rv.videoName)) return;
+            counts[cat]++;
+            seen.push(rv.videoName);
+          });
+        });
+      });
+
+      return counts;
+    }
+
+    videos.forEach((rv) => {
       if (seen.includes(rv.videoName)) return;
       counts[rv.category]++;
       seen.push(rv.videoName);
     });
 
     return counts;
-  }, [videoState]);
+  };
+
+  // The counters for display on the side menu. It's convient to keep these
+  // seperate to the video state so we can apply filtering without changing the
+  // counters.
+  const videoCounters = useMemo<Record<VideoCategory, number>>(() => {
+    return getCategoryVideoCounters(
+      videoState,
+      appState.localPlusFilter,
+      appState.relevantCharactersFilter,
+      config.relevantCharacters || [],
+    );
+  }, [
+    videoState,
+    appState.localPlusFilter,
+    appState.relevantCharactersFilter,
+    config.relevantCharacters,
+  ]);
+
+  const handleToggleLocalPlus = (enabled: boolean) => {
+    persistentProgressRef.current = 0;
+
+    if (!enabled) {
+      setAppState((prevState) => ({
+        ...prevState,
+        localPlusFilter: false,
+        selectedVideos: [],
+        multiPlayerMode: false,
+        playing: false,
+      }));
+      return;
+    }
+
+    const nextCounters = getCategoryVideoCounters(
+      videoState,
+      true,
+      appState.relevantCharactersFilter,
+      config.relevantCharacters || [],
+    );
+
+    setAppState((prevState) => {
+      const nextCategory =
+        nextCounters[prevState.category] > 0
+          ? prevState.category
+          : (Object.values(VideoCategory).find(
+              (cat) => nextCounters[cat] > 0,
+            ) ?? prevState.category);
+
+      return {
+        ...prevState,
+        localPlusFilter: true,
+        storageFilter: StorageFilter.BOTH,
+        category: nextCategory,
+        selectedVideos: [],
+        multiPlayerMode: false,
+        playing: false,
+      };
+    });
+  };
+
+  const handleToggleRelevantCharacters = (enabled: boolean) => {
+    persistentProgressRef.current = 0;
+
+    if (!enabled) {
+      setAppState((prevState) => ({
+        ...prevState,
+        relevantCharactersFilter: false,
+        selectedVideos: [],
+        multiPlayerMode: false,
+        playing: false,
+      }));
+      return;
+    }
+
+    const nextCounters = getCategoryVideoCounters(
+      videoState,
+      appState.localPlusFilter,
+      true,
+      config.relevantCharacters || [],
+    );
+
+    setAppState((prevState) => {
+      const nextCategory =
+        nextCounters[prevState.category] > 0
+          ? prevState.category
+          : (Object.values(VideoCategory).find(
+              (cat) => nextCounters[cat] > 0,
+            ) ?? prevState.category);
+
+      return {
+        ...prevState,
+        relevantCharactersFilter: true,
+        category: nextCategory,
+        selectedVideos: [],
+        multiPlayerMode: false,
+        playing: false,
+      };
+    });
+  };
 
   // Used to allow for hot switching of video players when moving between POVs.
   const persistentProgressRef = useRef(0);
@@ -535,6 +677,8 @@ const WarcraftRecorder = () => {
                 setPreviewEnabled={setPreviewEnabled}
                 instantReplayState={instantReplayState}
                 setInstantReplayState={setInstantReplayState}
+                onToggleLocalPlus={handleToggleLocalPlus}
+                onToggleRelevantCharacters={handleToggleRelevantCharacters}
               />
               <Layout
                 recorderStatus={recorderStatus}
