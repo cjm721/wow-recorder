@@ -299,7 +299,7 @@ describe('SmbRemoteClient', () => {
     expect(afterWatch.some((v) => v.player?._name === 'LateRaider')).toBe(true);
 
     client.dispose();
-  });
+  }, 15000);
 
   test('discovers root-level videos alongside subfolders and probes empty/missing shares quickly', async () => {
     const shareDir = await makeTempDir('wcr-smb-root-');

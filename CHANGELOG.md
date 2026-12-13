@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.9] - 2026-12-12
+### Changed
+- Upgraded SMB file transfers to match Windows File Explorer SMB2 throughput: native `fs.promises.copyFile` (`CopyFileW`) for background view caching, `kernel32!CopyFileEx` with live progress for >= 16 MB unlimited uploads/downloads on Windows, and 4 MB double-buffered read-ahead chunks for rate-limited or fallback transfers.
+
 ## [7.16.8] - 2026-12-12
 ### Changed
 - Replaced 4,000+ per-file `stat` calls on Windows SMB shares with a single batch SMB2 `QUERY_DIRECTORY` enumeration pass (`DirectoryInfo.EnumerateFileSystemInfos`), removed duplicate root `readdir`, and reused scanned entries between housekeeping and video refresh.
