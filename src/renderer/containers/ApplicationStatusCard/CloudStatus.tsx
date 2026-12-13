@@ -103,7 +103,9 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
       );
     } else {
       variant =
-        cloudState.queuedDownloads > 0 || cloudState.queuedUploads > 0
+        cloudStatus.loading ||
+        cloudState.queuedDownloads > 0 ||
+        cloudState.queuedUploads > 0
           ? 'active'
           : 'connected';
       status = getLocalePhrase(language, Phrase.StatusTitleConnected);
@@ -218,7 +220,7 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
             foregroundClasses={`border-none ${statusLightsClasses}`}
             variant={variant}
           />
-          <div className="ml-4 mr-1 py-2 font-sans flex flex-col justify-around">
+          <div className="ml-4 mr-1 py-1.5 font-sans flex flex-col justify-around min-w-0">
             <span className="text-foreground-lighter font-bold text-xs drop-shadow-sm opacity-60 hover:text-foreground-lighter">
               {getLocalePhrase(
                 language,
@@ -231,11 +233,31 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
             <span className="text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground whitespace-nowrap overflow-hidden text-ellipsis">
               {status}
             </span>
+
+            {cloudStatus.loading && (
+              <span className="text-[11px] leading-tight text-foreground-lighter/80 whitespace-nowrap overflow-hidden text-ellipsis">
+                {cloudStatus.loadingText || 'Loading files...'}
+              </span>
+            )}
           </div>
           <div className="flex flex-col w-full my-[8px] ml-2 mr-10 items-start justify-end text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground gap-y-[2px]">
             {renderDownloadIcon()}
             {renderUploadIcon()}
           </div>
+          {cloudStatus.loading && (
+            <div className="absolute bottom-0 left-1.5 right-0 h-[3px] bg-white/10 overflow-hidden rounded-br-md">
+              {typeof cloudStatus.loadingProgress === 'number' ? (
+                <div
+                  className="h-full bg-blue-accent transition-all duration-150"
+                  style={{
+                    width: `${Math.max(4, Math.min(100, cloudStatus.loadingProgress))}%`,
+                  }}
+                />
+              ) : (
+                <div className="h-full w-full bg-blue-accent/70 animate-pulse" />
+              )}
+            </div>
+          )}
         </div>
         <HoverCardContent className="w-[300px] mx-4">
           {description}

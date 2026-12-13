@@ -343,6 +343,9 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private refreshInFlight: Promise<void> | null = null;
   private refreshQueued = false;
   private lastError: string | undefined;
+  private loading = false;
+  private loadingText: string | undefined;
+  private loadingProgress: number | undefined;
   private configureSeq = 0;
   private inFlightReadProbes = new Map<
     string,
@@ -411,6 +414,9 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     this.usage = 0;
     this.limit = 0;
     this.lastError = undefined;
+    this.loading = false;
+    this.loadingText = undefined;
+    this.loadingProgress = undefined;
     this.refreshQueued = false;
     this.knownEntries.clear();
   }
@@ -742,8 +748,8 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     };
   }
 
-  public async refreshStatus(): Promise<void> {
-    const status: CloudStatus = {
+  private buildCloudStatus(): CloudStatus {
+    return {
       provider: 'smb',
       enabled: this.enabled,
       authenticated: this.authenticated,
@@ -757,7 +763,25 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       limit: this.limit,
       migrated: false,
       error: this.lastError,
+      loading: this.loading,
+      loadingText: this.loadingText,
+      loadingProgress: this.loadingProgress,
     };
+  }
+
+  private setLoadingState(
+    loading: boolean,
+    loadingText?: string,
+    loadingProgress?: number,
+  ): void {
+    this.loading = loading;
+    this.loadingText = loadingText;
+    this.loadingProgress = loadingProgress;
+    send('updateCloudStatus', this.buildCloudStatus());
+  }
+
+  public async refreshStatus(): Promise<void> {
+    const status = this.buildCloudStatus();
 
     const rdy = await this.ready();
 
@@ -778,10 +802,16 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
 
     this.refreshInFlight = (async () => {
       try {
+        if (await this.ready()) {
+          this.setLoadingState(true, 'Scanning share...', undefined);
+        }
         const videos = await this.getVideos(preloadedEntries);
         send('setCloudVideos', videos);
-        await this.refreshStatus();
       } finally {
+        this.loading = false;
+        this.loadingText = undefined;
+        this.loadingProgress = undefined;
+        await this.refreshStatus();
         this.refreshInFlight = null;
         if (this.refreshQueued) {
           this.refreshQueued = false;
@@ -822,6 +852,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         missing.includes(e.remoteKey),
       );
       const batchSize = 32;
+      this.setLoadingState(true, `Loading 0/${missingEntries.length}...`, 0);
 
       for (let i = 0; i < missingEntries.length; i += batchSize) {
         const batch = missingEntries.slice(i, i + batchSize);
@@ -853,6 +884,14 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
           );
           cacheDirty = true;
         });
+
+        const doneCount = Math.min(missingEntries.length, i + batch.length);
+        const pct = Math.round((doneCount / missingEntries.length) * 100);
+        this.setLoadingState(
+          true,
+          `Loading ${doneCount}/${missingEntries.length} (${pct}%)`,
+          pct,
+        );
       }
     }
 
@@ -1287,9 +1326,14 @@ foreach ($subName in $subDirs) {
   }
 
   private buildUploaderDir(metadata?: Metadata): string {
-    const playerName = metadata?.player?._name
-      ? sanitizePathSegment(metadata.player._name)
-      : 'player';
+    const rawName = metadata?.player?._name?.trim();
+    const rawRealm = metadata?.player?._realm?.trim();
+
+    if (rawName && rawRealm) {
+      return `${sanitizePathSegment(rawName)}-${sanitizePathSegment(rawRealm)}`;
+    }
+
+    const playerName = rawName ? sanitizePathSegment(rawName) : 'player';
     const shortId = sanitizePathSegment(this.clientId || 'default');
     return `${playerName}-${shortId}`;
   }

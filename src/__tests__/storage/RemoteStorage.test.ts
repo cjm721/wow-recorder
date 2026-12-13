@@ -220,7 +220,7 @@ describe('SmbRemoteClient', () => {
 
     const uploadedFile = path.join(
       shareDir,
-      'MyChar-client01',
+      'MyChar-Illidan',
       '2026-12-12 20-00-00 - Boss (Kill).mp4',
     );
     expect(fs.existsSync(uploadedFile)).toBe(true);
@@ -369,6 +369,29 @@ describe('SmbRemoteClient', () => {
       'HostRaider',
       'SubRaider',
     ]);
+
+    const statusUpdates = sentMessages
+      .filter((m) => m.channel === 'updateCloudStatus')
+      .map(
+        (m) =>
+          m.args[0] as {
+            loading?: boolean;
+            loadingProgress?: number;
+          },
+      );
+    expect(statusUpdates.some((s) => s.loading === true)).toBe(true);
+    expect(statusUpdates[statusUpdates.length - 1].loading).toBe(false);
+
+    // When player._realm is absent (e.g. manual recording), fall back to remoteClientId.
+    const fallbackSrc = path.join(shareDir, 'manual-src.mp4');
+    await fs.promises.writeFile(fallbackSrc, Buffer.alloc(512, 4));
+    const noRealmMeta = makeSampleMetadata('NoRealm', 'Player-0003', {
+      player: { _GUID: 'Player-0003', _name: 'NoRealm' },
+    });
+    await client.putFile(fallbackSrc, -1, undefined, noRealmMeta);
+    expect(
+      fs.existsSync(path.join(shareDir, 'NoRealm-client02', 'manual-src.mp4')),
+    ).toBe(true);
 
     client.dispose();
   });
