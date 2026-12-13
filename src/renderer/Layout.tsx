@@ -71,6 +71,7 @@ const Layout = (props: IProps) => {
         setAppState={setAppState}
         persistentProgressRef={persistentProgressRef}
         playerHeightRef={playerHeightRef}
+        relevantCharacters={config.relevantCharacters}
       />
     );
   };

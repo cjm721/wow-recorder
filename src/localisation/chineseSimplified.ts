@@ -249,7 +249,7 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.CrashHappenedText]: 'OBS 出现崩溃并已自动恢复。通常不应该发生。你可能需要在 Discord 中分享 WCR 和 OBS 日志以寻求帮助。',
   [Phrase.SettingsPageApplicationHeader]: '应用程序',
   [Phrase.SettingsPageGameHeader]: '游戏',
-  [Phrase.SettingsPageProHeader]: '专业版',
+  [Phrase.SettingsPageProHeader]: '云端',
   [Phrase.TestButtonHeading]: '选择一个要测试的分类',
   [Phrase.SystemTrayOpen]: '打开',
   [Phrase.SystemTrayQuit]: '退出',
@@ -587,6 +587,18 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB 共享',
   [Phrase.StatusDescrInvalidPath]: '配置的 SMB 共享路径不存在或无法访问。',
   [Phrase.ChatNotSupportedForProvider]: '视频聊天仅在连接到 Warcraft Recorder 云端时可用。',
+  [Phrase.TogglesHeading]: '开关',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: '将所有视图与录像标签筛选为同时包含本地和云端视角的战斗记录。',
+  [Phrase.RelevantCharactersLabel]: '相关角色',
+  [Phrase.RelevantCharactersDescription]: '由侧边栏“相关角色”开关使用的角色列表（角色名-服务器），仅显示包含这些角色的录像。',
+  [Phrase.RelevantCharactersPlaceholder]: '角色名-服务器（例如 Thrall-Illidan）',
+  [Phrase.RelevantCharactersAddButton]: '添加',
+  [Phrase.RelevantCharactersClearButton]: '清空',
+  [Phrase.RelevantCharactersEmpty]: '尚未添加相关角色。',
+  [Phrase.RelevantCharactersSuggestionsLabel]: '最近角色（点击添加）：',
+  [Phrase.RelevantCharactersToggleTooltip]: '将所有视图与录像标签筛选为包含至少一名相关角色的录像。',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: '请先在 设置 -> 应用 -> 相关角色 中添加角色。',
 };
 
 export default CHINESE_SIMPLIFIED;

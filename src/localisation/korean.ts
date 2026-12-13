@@ -249,7 +249,7 @@ const KOREAN: Translations = {
   [Phrase.CrashHappenedText]: 'OBS 충돌이 발생하여 복구되었습니다. 정상적인 작동에서는 이런 일이 일어나지 않아야 합니다.',
   [Phrase.SettingsPageApplicationHeader]: 'Application',
   [Phrase.SettingsPageGameHeader]: 'Game',
-  [Phrase.SettingsPageProHeader]: 'Pro',
+  [Phrase.SettingsPageProHeader]: '클라우드',
   [Phrase.TestButtonHeading]: '테스트할 카테고리를 선택하세요',
   [Phrase.SystemTrayOpen]: '열기',
   [Phrase.SystemTrayQuit]: '종료',
@@ -587,6 +587,18 @@ const KOREAN: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB 공유',
   [Phrase.StatusDescrInvalidPath]: '구성된 SMB 공유 경로가 없거나 접근할 수 없습니다.',
   [Phrase.ChatNotSupportedForProvider]: '영상 채팅은 Warcraft Recorder 클라우드에 연결된 경우에만 사용할 수 있습니다.',
+  [Phrase.TogglesHeading]: '토글',
+  [Phrase.LocalPlusLabel]: 'Local+',
+  [Phrase.LocalPlusTooltip]: '모든 보기와 녹화 탭을 로컬 및 클라우드 시점이 모두 있는 트라이로 필터링합니다.',
+  [Phrase.RelevantCharactersLabel]: '관련 캐릭터',
+  [Phrase.RelevantCharactersDescription]: '사이드바 관련 캐릭터 토글이 해당 캐릭터가 포함된 녹화만 표시할 때 사용하는 캐릭터 목록(이름-서버)입니다.',
+  [Phrase.RelevantCharactersPlaceholder]: '이름-서버 (예: Thrall-Illidan)',
+  [Phrase.RelevantCharactersAddButton]: '추가',
+  [Phrase.RelevantCharactersClearButton]: '지우기',
+  [Phrase.RelevantCharactersEmpty]: '추가된 관련 캐릭터가 아직 없습니다.',
+  [Phrase.RelevantCharactersSuggestionsLabel]: '최근 캐릭터 (클릭하여 추가):',
+  [Phrase.RelevantCharactersToggleTooltip]: '모든 보기와 녹화 탭을 관련 캐릭터가 포함된 녹화로 필터링합니다.',
+  [Phrase.RelevantCharactersEmptyToggleTooltip]: '먼저 설정 -> 애플리케이션 -> 관련 캐릭터에서 캐릭터를 추가하세요.',
 };
 
 export default KOREAN;

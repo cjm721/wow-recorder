@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.13] - 2026-12-13
+### Added
+- Added a **Toggles** section in the left sidebar between Recordings and Settings with a **Local+** switch (filtering all views and Recordings tabs to pulls with both local and cloud viewpoints) and a **Relevant Characters** switch.
+- Added a **Relevant Characters** section under Settings -> Application (`Name-Server` list with quick-add recent character chips) powering the sidebar character filter.
+
+### Changed
+- Renamed the Settings **Pro** tab header to **Cloud** across all locales.
+
 ## [7.16.12] - 2026-12-12
 ### Changed
 - Automatically pause the optional SMB fallback poll interval while combat recording (`Recording` / `Overrunning`) is active, catching up and resuming when recording finishes.

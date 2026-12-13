@@ -369,6 +369,8 @@ type AppState = {
   videoFilterTags: Tag[];
   dateRangeFilter: DateValueType;
   storageFilter: StorageFilter;
+  localPlusFilter: boolean;
+  relevantCharactersFilter: boolean;
   videoFullScreen: boolean;
   playing: boolean;
   language: Language;

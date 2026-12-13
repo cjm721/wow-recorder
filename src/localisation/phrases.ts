@@ -584,6 +584,18 @@ enum Phrase {
   StatusTitleSmb,
   StatusDescrInvalidPath,
   ChatNotSupportedForProvider,
+  TogglesHeading,
+  LocalPlusLabel,
+  LocalPlusTooltip,
+  RelevantCharactersLabel,
+  RelevantCharactersDescription,
+  RelevantCharactersPlaceholder,
+  RelevantCharactersAddButton,
+  RelevantCharactersClearButton,
+  RelevantCharactersEmpty,
+  RelevantCharactersSuggestionsLabel,
+  RelevantCharactersToggleTooltip,
+  RelevantCharactersEmptyToggleTooltip,
 }
 
 enum Language {

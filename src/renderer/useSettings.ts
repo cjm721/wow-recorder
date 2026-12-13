@@ -132,6 +132,7 @@ export const getSettings = (): ConfigurationSchema => {
     validateLogPaths: getConfigValue<boolean>('validateLogPaths'),
     validateNtfs: getConfigValue<boolean>('validateNtfs'),
     characterUploadFilters: getConfigValue<CharacterFilter[]>('characterUploadFilters'),
+    relevantCharacters: getConfigValue<string[]>('relevantCharacters'),
     recordForever: getConfigValue<boolean>('recordForever'),
     foreverLogPath: getConfigValue<string>('foreverLogPath'),
     showAllGamesLogPathSettings: getConfigValue<boolean>('showAllGamesLogPathSettings'),
