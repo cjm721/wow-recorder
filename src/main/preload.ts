@@ -25,6 +25,7 @@ export type Channels =
   | 'writeClipboard'
   | 'getShareableLink'
   | 'doAppUpdate'
+  | 'checkForUpdates'
   | 'volmeter'
   | 'audioSettingsOpen'
   | 'audioSettingsClosed'

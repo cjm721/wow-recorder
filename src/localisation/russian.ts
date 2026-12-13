@@ -606,6 +606,14 @@ const RUSSIAN: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: 'Недавние персонажи (нажмите, чтобы добавить):',
   [Phrase.RelevantCharactersToggleTooltip]: 'Фильтровать все экраны и вкладки Записей по записям с хотя бы одним нужным персонажем.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Сначала добавьте персонажей в Настройки -> Приложение -> Нужные персонажи.',
+  [Phrase.CheckForUpdatesTooltip]: 'Нажмите, чтобы проверить обновления.',
+  [Phrase.CheckingForUpdatesTooltip]: 'Проверка обновлений...',
+  [Phrase.UpdateCheckUpToDateTitle]: 'Актуальная версия',
+  [Phrase.UpdateCheckUpToDateText]: 'У вас установлена последняя версия.',
+  [Phrase.UpdateCheckDownloadingTitle]: 'Найдено обновление',
+  [Phrase.UpdateCheckDownloadingText]: 'Загрузка обновления в фоновом режиме. Вы получите уведомление, когда оно будет готово к установке.',
+  [Phrase.UpdateCheckUnavailableText]: 'Проверка обновлений доступна только в установленной сборке.',
+  [Phrase.UpdateCheckFailedTitle]: 'Не удалось проверить обновления',
 };
 
 export default RUSSIAN;

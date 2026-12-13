@@ -606,6 +606,14 @@ const SPANISH: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: 'Personajes recientes (haz clic para añadir):',
   [Phrase.RelevantCharactersToggleTooltip]: 'Filtra todas las vistas y pestañas de Grabaciones a vídeos con al menos un personaje relevante.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Añade personajes primero en Ajustes -> Aplicación -> Personajes relevantes.',
+  [Phrase.CheckForUpdatesTooltip]: 'Haz clic para buscar actualizaciones.',
+  [Phrase.CheckingForUpdatesTooltip]: 'Buscando actualizaciones...',
+  [Phrase.UpdateCheckUpToDateTitle]: 'Actualizado',
+  [Phrase.UpdateCheckUpToDateText]: 'Estás usando la última versión.',
+  [Phrase.UpdateCheckDownloadingTitle]: 'Actualización encontrada',
+  [Phrase.UpdateCheckDownloadingText]: 'Descargando la actualización en segundo plano. Se te avisará cuando esté lista para instalar.',
+  [Phrase.UpdateCheckUnavailableText]: 'La búsqueda de actualizaciones solo está disponible en compilaciones instaladas.',
+  [Phrase.UpdateCheckFailedTitle]: 'Error al buscar actualizaciones',
 };
 
 export default SPANISH;

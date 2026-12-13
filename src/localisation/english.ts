@@ -607,6 +607,14 @@ const ENGLISH: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: 'Recent characters (click to add):',
   [Phrase.RelevantCharactersToggleTooltip]: 'Filter all views and Recordings tabs to recordings containing at least one Relevant Character.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Add characters in Settings -> Application -> Relevant Characters first.',
+  [Phrase.CheckForUpdatesTooltip]: 'Click to check for updates.',
+  [Phrase.CheckingForUpdatesTooltip]: 'Checking for updates...',
+  [Phrase.UpdateCheckUpToDateTitle]: 'Up to Date',
+  [Phrase.UpdateCheckUpToDateText]: 'You are running the latest version.',
+  [Phrase.UpdateCheckDownloadingTitle]: 'Update Found',
+  [Phrase.UpdateCheckDownloadingText]: 'Downloading update in the background. You will be prompted when it is ready to install.',
+  [Phrase.UpdateCheckUnavailableText]: 'Update checks are only available in installed builds.',
+  [Phrase.UpdateCheckFailedTitle]: 'Update Check Failed',
 };
 
 export default ENGLISH;

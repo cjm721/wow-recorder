@@ -15,6 +15,7 @@ import {
   Sword,
   Swords,
   CirclePlay,
+  RefreshCw,
 } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDungeon, faDragon } from '@fortawesome/free-solid-svg-icons';
@@ -24,6 +25,7 @@ import {
   AppState,
   ErrorReport,
   InstantReplayState,
+  ManualUpdateCheckResult,
   MicStatus,
   Pages,
   RecStatus,
@@ -60,6 +62,7 @@ import Switch from './components/Switch/Switch';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import DiagnosticsDialog from './DiagnosticsDialog';
 import { cn } from './components/utils';
+import { useToast } from './components/Toast/useToast';
 
 const ipc = window.electron.ipcRenderer;
 
@@ -111,14 +114,111 @@ const SideMenu = (props: IProps) => {
   } = props;
 
   const [appVersion, setAppVersion] = useState<string>();
+  const [checkingForUpdate, setCheckingForUpdate] = useState(false);
   const { category, language } = appState;
+  const { toast } = useToast();
   const lastManualStartStopClickRef = useRef(0);
   const lastSaveReplayClickRef = useRef(0);
+
+  const showInstallUpdateToast = () => {
+    const updateToast = toast({
+      title: getLocalePhrase(language, Phrase.UpdateAvailableTitle),
+      description: getLocalePhrase(language, Phrase.UpdateAvailableText),
+      duration: 60000,
+      action: (
+        <div className="flex gap-2">
+          <Button
+            onClick={() => {
+              updateToast.dismiss();
+              ipc.sendMessage('doAppUpdate', []);
+            }}
+          >
+            {getLocalePhrase(language, Phrase.UpdateAvailableInstallButtonText)}
+          </Button>
+          <Button variant="secondary" onClick={() => updateToast.dismiss()}>
+            {getLocalePhrase(language, Phrase.UpdateAvailableRemindButtonText)}
+          </Button>
+        </div>
+      ),
+    });
+  };
+
+  const handleCheckForUpdates = async () => {
+    if (checkingForUpdate) {
+      return;
+    }
+
+    if (updateAvailable) {
+      showInstallUpdateToast();
+      return;
+    }
+
+    setCheckingForUpdate(true);
+
+    try {
+      const result = (await ipc.invoke(
+        'checkForUpdates',
+        [],
+      )) as ManualUpdateCheckResult;
+
+      switch (result.status) {
+        case 'ready':
+          showInstallUpdateToast();
+          break;
+        case 'checking':
+          break;
+        case 'update-available':
+          toast({
+            title: getLocalePhrase(
+              language,
+              Phrase.UpdateCheckDownloadingTitle,
+            ),
+            description: `${getLocalePhrase(language, Phrase.UpdateCheckDownloadingText)} (v${result.version})`,
+          });
+          break;
+        case 'up-to-date':
+          toast({
+            title: getLocalePhrase(language, Phrase.UpdateCheckUpToDateTitle),
+            description: getLocalePhrase(
+              language,
+              Phrase.UpdateCheckUpToDateText,
+            ),
+          });
+          break;
+        case 'unavailable':
+          toast({
+            title: getLocalePhrase(language, Phrase.UpdateCheckFailedTitle),
+            description: getLocalePhrase(
+              language,
+              Phrase.UpdateCheckUnavailableText,
+            ),
+          });
+          break;
+        case 'error':
+          toast({
+            variant: 'destructive',
+            title: getLocalePhrase(language, Phrase.UpdateCheckFailedTitle),
+            description: result.message,
+          });
+          break;
+      }
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: getLocalePhrase(language, Phrase.UpdateCheckFailedTitle),
+        description: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setCheckingForUpdate(false);
+    }
+  };
 
   useEffect(() => {
     window.electron.ipcRenderer.on('updateVersionDisplay', (t: unknown) => {
       if (typeof t === 'string') {
-        setAppVersion(t.replace(/^Warcraft Recorder\s+v/i, ''));
+        setAppVersion(
+          t.replace(/^Warcraft Recorder(?:\s*-\s*CJ's Fork)?\s+v/i, ''),
+        );
       }
     });
   }, []);
@@ -456,6 +556,14 @@ const SideMenu = (props: IProps) => {
   const mythicPlusIcon = <FontAwesomeIcon icon={faDungeon} size="xl" />;
   const raidsIcon = <FontAwesomeIcon icon={faDragon} size="lg" />;
 
+  let versionTooltipPhrase = Phrase.CheckForUpdatesTooltip;
+  if (checkingForUpdate) {
+    versionTooltipPhrase = Phrase.CheckingForUpdatesTooltip;
+  } else if (updateAvailable) {
+    versionTooltipPhrase = Phrase.UpdateAvailableTooltip;
+  }
+  const versionTooltip = getLocalePhrase(language, versionTooltipPhrase);
+
   return (
     <div className="flex flex-col h-full bg-background w-[260px] shrink-0 px-4 items-center pt-4 pb-2">
       <ApplicationStatusCard
@@ -633,9 +741,21 @@ const SideMenu = (props: IProps) => {
           <PatreonButton appState={appState} />
         </div>
         {!!appVersion && (
-          <div className="w-full mt-1 text-foreground font-sans text-[11px] font-bold text-center opacity-75">
-            {getLocalePhrase(language, Phrase.Version)} {appVersion}
-          </div>
+          <Tooltip content={versionTooltip}>
+            <button
+              type="button"
+              onClick={handleCheckForUpdates}
+              disabled={checkingForUpdate}
+              className="w-full mt-1 text-foreground font-sans text-[11px] font-bold text-center opacity-75 hover:opacity-100 transition-opacity cursor-pointer disabled:cursor-wait flex items-center justify-center gap-1 bg-transparent border-0 p-0"
+            >
+              {checkingForUpdate && (
+                <RefreshCw size={11} className="animate-spin shrink-0" />
+              )}
+              <span>
+                {getLocalePhrase(language, Phrase.Version)} {appVersion}
+              </span>
+            </button>
+          </Tooltip>
         )}
       </div>
     </div>

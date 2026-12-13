@@ -1,6 +1,9 @@
+import childProcess, { ChildProcess } from 'child_process';
+import { EventEmitter } from 'events';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { PassThrough } from 'stream';
 import { Flavour, Metadata, RendererVideo } from '../../main/types';
 import { VideoCategory } from '../../types/VideoCategory';
 import RemoteCacheManager from '../../storage/RemoteCacheManager';
@@ -451,6 +454,83 @@ describe('SmbRemoteClient', () => {
     watchSpy.mockRestore();
 
     client.dispose();
+  });
+
+  test('falls back to .NET FileSystemWatcher on UNKNOWN (-4094) watch errors and cleans up on dispose', async () => {
+    if (process.platform !== 'win32') {
+      return;
+    }
+
+    const shareDir = await makeTempDir('wcr-smb-dotnet-watch-');
+    mockUserDataDir = await makeTempDir('wcr-userdata-dotnet-');
+
+    mockCloudConfig = {
+      cloudProvider: 'smb',
+      cloudStorage: true,
+      cloudUpload: false,
+      cloudAccountName: '',
+      cloudAccountPassword: '',
+      cloudGuildName: '',
+      smbRemotePath: shareDir,
+      remotePollIntervalSec: 0,
+      remoteCacheEnabled: false,
+      remoteCachePath: '',
+      remoteCacheMaxStorage: 10,
+      remoteClientId: 'client04',
+    };
+
+    const client = SmbRemoteClient.getInstance();
+    await client.configure();
+    expect(await client.ready()).toBe(true);
+
+    const priv = client as unknown as {
+      shareWatcher: fs.FSWatcher | null;
+      watchProc: ChildProcess | null;
+    };
+
+    const fakeStdout = new PassThrough();
+    const fakeStderr = new PassThrough();
+    const fakeProc = Object.assign(new EventEmitter(), {
+      stdout: fakeStdout,
+      stderr: fakeStderr,
+      kill: jest.fn(),
+    });
+
+    const spawnSpy = jest
+      .spyOn(childProcess, 'spawn')
+      .mockReturnValueOnce(fakeProc as unknown as ChildProcess);
+
+    const refreshSpy = jest.spyOn(client, 'refreshVideos').mockResolvedValue();
+
+    const unknownErr = Object.assign(
+      new Error('UNKNOWN: unknown error, watch'),
+      {
+        code: 'UNKNOWN',
+        errno: -4094,
+        syscall: 'watch',
+      },
+    );
+
+    priv.shareWatcher?.emit('error', unknownErr);
+
+    expect(spawnSpy).toHaveBeenCalledTimes(1);
+    expect(spawnSpy.mock.calls[0][0]).toBe('powershell.exe');
+    expect(priv.watchProc).toBe(fakeProc);
+
+    fakeStdout.emit(
+      'data',
+      Buffer.from('READY\r\nEVT:Raid-Illidan\\pull.mp4\r\n'),
+    );
+
+    await new Promise((r) => setTimeout(r, 1150));
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+
+    client.dispose();
+    expect(fakeProc.kill).toHaveBeenCalledTimes(1);
+    expect(priv.watchProc).toBeNull();
+
+    spawnSpy.mockRestore();
+    refreshSpy.mockRestore();
   });
 });
 

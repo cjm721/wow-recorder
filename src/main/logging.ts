@@ -16,7 +16,7 @@ const getLocalDate = () => {
   ].join('-');
 };
 
-const logPrefix = 'WarcraftRecorder';
+const logPrefix = 'WarcraftRecorder-CJsFork';
 let logIndex = 0;
 let logDate = getLocalDate();
 const maxTotalLogFiles = 500;

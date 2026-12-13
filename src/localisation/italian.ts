@@ -606,6 +606,14 @@ const ITALIAN: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: 'Personaggi recenti (clicca per aggiungere):',
   [Phrase.RelevantCharactersToggleTooltip]: 'Filtra tutte le viste e le schede Registrazioni alle registrazioni che contengono almeno un personaggio rilevante.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Aggiungi prima i personaggi in Impostazioni -> Applicazione -> Personaggi rilevanti.',
+  [Phrase.CheckForUpdatesTooltip]: 'Clicca per verificare la presenza di aggiornamenti.',
+  [Phrase.CheckingForUpdatesTooltip]: 'Verifica aggiornamenti in corso...',
+  [Phrase.UpdateCheckUpToDateTitle]: 'Aggiornato',
+  [Phrase.UpdateCheckUpToDateText]: 'Stai utilizzando la versione più recente.',
+  [Phrase.UpdateCheckDownloadingTitle]: 'Aggiornamento trovato',
+  [Phrase.UpdateCheckDownloadingText]: 'Download dell\'aggiornamento in background. Verrai avvisato quando sarà pronto per l\'installazione.',
+  [Phrase.UpdateCheckUnavailableText]: 'La verifica degli aggiornamenti è disponibile solo nelle versioni installate.',
+  [Phrase.UpdateCheckFailedTitle]: 'Verifica aggiornamenti non riuscita',
 };
 
 export default ITALIAN;

@@ -606,6 +606,14 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: 'Personagens recentes (clique para adicionar):',
   [Phrase.RelevantCharactersToggleTooltip]: 'Filtra todas as visualizações e abas de Gravações para vídeos contendo pelo menos um personagem relevante.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: 'Adicione personagens primeiro em Configurações -> Aplicativo -> Personagens relevantes.',
+  [Phrase.CheckForUpdatesTooltip]: 'Clique para verificar atualizações.',
+  [Phrase.CheckingForUpdatesTooltip]: 'Verificando atualizações...',
+  [Phrase.UpdateCheckUpToDateTitle]: 'Atualizado',
+  [Phrase.UpdateCheckUpToDateText]: 'Você está usando a versão mais recente.',
+  [Phrase.UpdateCheckDownloadingTitle]: 'Atualização encontrada',
+  [Phrase.UpdateCheckDownloadingText]: 'Baixando atualização em segundo plano. Você será avisado quando estiver pronta para instalar.',
+  [Phrase.UpdateCheckUnavailableText]: 'A verificação de atualizações está disponível apenas em builds instaladas.',
+  [Phrase.UpdateCheckFailedTitle]: 'Falha ao verificar atualizações',
 };
 
 export default PORTUGUESE_BRAZIL;

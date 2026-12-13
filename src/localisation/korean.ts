@@ -607,6 +607,14 @@ const KOREAN: Translations = {
   [Phrase.RelevantCharactersSuggestionsLabel]: '최근 캐릭터 (클릭하여 추가):',
   [Phrase.RelevantCharactersToggleTooltip]: '모든 보기와 녹화 탭을 관련 캐릭터가 포함된 녹화로 필터링합니다.',
   [Phrase.RelevantCharactersEmptyToggleTooltip]: '먼저 설정 -> 애플리케이션 -> 관련 캐릭터에서 캐릭터를 추가하세요.',
+  [Phrase.CheckForUpdatesTooltip]: '클릭하여 업데이트를 확인합니다.',
+  [Phrase.CheckingForUpdatesTooltip]: '업데이트 확인 중...',
+  [Phrase.UpdateCheckUpToDateTitle]: '최신 버전',
+  [Phrase.UpdateCheckUpToDateText]: '현재 최신 버전을 사용 중입니다.',
+  [Phrase.UpdateCheckDownloadingTitle]: '업데이트 발견',
+  [Phrase.UpdateCheckDownloadingText]: '백그라운드에서 업데이트를 다운로드 중입니다. 설치 준비가 되면 알림이 표시됩니다.',
+  [Phrase.UpdateCheckUnavailableText]: '업데이트 확인은 설치된 빌드에서만 사용할 수 있습니다.',
+  [Phrase.UpdateCheckFailedTitle]: '업데이트 확인 실패',
 };
 
 export default KOREAN;

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.1] - 2026-12-13
+### Added
+- Added manual update checking when clicking the version number at the bottom of the sidebar, with toast feedback and install prompts.
+
+### Changed
+- Renamed the app to **Warcraft Recorder - CJ's Fork** (`org.WarcraftRecorder.CJsFork`, `WarcraftRecorder-CJsFork`) across the installer, CI, title bar, tray, logs, and app data directory so it can be installed and run side-by-side with upstream Warcraft Recorder.
+
+### Fixed
+- Fixed SMB `CHANGE_NOTIFY` failing with `UNKNOWN (-4094)` in Electron 45 on Windows UNC shares by using a persistent `.NET System.IO.FileSystemWatcher` watcher (with `UNKNOWN` fallback for mapped drives).
+
 ## [1.0.0] - 2026-12-13
 ### Changed
 - Reset fork version numbering to `1.0.0` while tracking upstream Warcraft Recorder `baseVersion` (`7.16.2`) separately in `release/app/package.json`, startup logs, and the sidebar footer.
