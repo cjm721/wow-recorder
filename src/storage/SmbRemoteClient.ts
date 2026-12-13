@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { app, powerMonitor } from 'electron';
@@ -37,44 +37,205 @@ const isIgnoredEntry = (name: string) =>
 const sanitizePathSegment = (value: string) =>
   value.replace(/[<>:"/\\|?*]/g, '_').trim() || 'unknown';
 
-/**
- * Stream/copy a file in chunks with optional MB/s rate limiting and progress callback.
- */
-export const copyFileWithProgress = async (
+const copyFileExWindows = async (
   src: string,
   dest: string,
+  progressCallback: (progress: number) => void,
+): Promise<boolean> => {
+  if (process.platform !== 'win32') {
+    return false;
+  }
+
+  const ps = `
+$ProgressPreference = 'SilentlyContinue'
+try {
+  Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+public static class WcrWinCopy {
+  public delegate int CopyProgressRoutine(
+    long TotalFileSize, long TotalBytesTransferred,
+    long StreamSize, long StreamBytesTransferred,
+    uint dwStreamNumber, uint dwCallbackReason,
+    IntPtr hSourceFile, IntPtr hDestinationFile, IntPtr lpData);
+
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool CopyFileEx(
+    string lpExistingFileName, string lpNewFileName,
+    CopyProgressRoutine lpProgressRoutine, IntPtr lpData,
+    ref bool pbCancel, uint dwCopyFlags);
+
+  public static void Copy(string src, string dst) {
+    bool cancel = false;
+    int lastPct = -1;
+    CopyProgressRoutine cb = (total, transferred, ss, st, sn, reason, hs, hd, data) => {
+      int pct = total > 0 ? (int)Math.Min(100, (transferred * 100L) / total) : 100;
+      if (pct != lastPct) {
+        Console.WriteLine("PCT:" + pct);
+        lastPct = pct;
+      }
+      return 0;
+    };
+    Console.WriteLine("COPY_START");
+    if (!CopyFileEx(src, dst, cb, IntPtr.Zero, ref cancel, 0)) {
+      int err = Marshal.GetLastWin32Error();
+      GC.KeepAlive(cb);
+      throw new Win32Exception(err);
+    }
+    GC.KeepAlive(cb);
+    if (lastPct < 100) {
+      Console.WriteLine("PCT:100");
+    }
+  }
+}
+"@
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 2
+}
+try {
+  [WcrWinCopy]::Copy($env:WCR_COPY_SRC, $env:WCR_COPY_DST)
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 3
+}
+`;
+
+  const encoded = Buffer.from(ps, 'utf16le').toString('base64');
+
+  return new Promise<boolean>((resolve, reject) => {
+    const child = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-NoLogo',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-EncodedCommand',
+        encoded,
+      ],
+      {
+        env: { ...process.env, WCR_COPY_SRC: src, WCR_COPY_DST: dest },
+        windowsHide: true,
+      },
+    );
+
+    let copyStarted = false;
+    let stdoutBuf = '';
+    let stderrBuf = '';
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdoutBuf += chunk.toString('utf8');
+      const lines = stdoutBuf.split(/\r?\n/);
+      stdoutBuf = lines.pop() || '';
+      for (const line of lines) {
+        if (line === 'COPY_START') {
+          copyStarted = true;
+        } else if (line.startsWith('PCT:')) {
+          const pct = Number(line.slice(4));
+          if (!Number.isNaN(pct)) {
+            progressCallback(pct);
+          }
+        }
+      }
+    });
+
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderrBuf += chunk.toString('utf8');
+    });
+
+    child.on('error', () => {
+      // Spawn error: fall back cleanly to chunked copy.
+      resolve(false);
+    });
+
+    child.on('close', (code) => {
+      if (code === 0) {
+        if (stdoutBuf.startsWith('PCT:')) {
+          const pct = Number(stdoutBuf.slice(4));
+          if (!Number.isNaN(pct)) {
+            progressCallback(pct);
+          }
+        }
+        resolve(true);
+        return;
+      }
+
+      if (!copyStarted) {
+        // Add-Type / setup unsupported in this environment: fall back cleanly.
+        console.warn(
+          '[SmbRemoteClient] Native CopyFileEx unavailable, falling back to chunked copy:',
+          stderrBuf.trim(),
+        );
+        resolve(false);
+        return;
+      }
+
+      reject(
+        new Error(
+          stderrBuf.trim() || `Win32 CopyFileEx failed with exit code ${code}`,
+        ),
+      );
+    });
+  });
+};
+
+const copyFileChunked = async (
+  src: string,
+  dest: string,
+  totalBytes: number,
   rateMbps = -1,
   progressCallback: (progress: number) => void = () => {},
 ): Promise<void> => {
-  const stats = await fs.promises.stat(src);
-  const totalBytes = stats.size;
-  const chunkSize = 1024 * 1024; // 1 MB chunks
   const rateBytesPerSec = rateMbps > 0 ? rateMbps * 1024 * 1024 : 0;
-
-  await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+  // Use 4 MB chunks when unlimited for high SMB2 multi-credit throughput, or
+  // smaller chunks when throttled so pacing stays smooth.
+  const chunkSize =
+    rateBytesPerSec > 0
+      ? Math.min(
+          4 * 1024 * 1024,
+          Math.max(256 * 1024, Math.floor(rateBytesPerSec / 4)),
+        )
+      : 4 * 1024 * 1024;
 
   const readHandle = await fs.promises.open(src, 'r');
   const writeHandle = await fs.promises.open(dest, 'w');
 
   try {
-    const buffer = Buffer.allocUnsafe(chunkSize);
-    let offset = 0;
+    let curBuf = Buffer.allocUnsafe(chunkSize);
+    let nextBuf = Buffer.allocUnsafe(chunkSize);
+    let readOffset = 0;
+    let writtenBytes = 0;
     let lastReportedPct = -1;
 
-    while (offset < totalBytes) {
+    const firstRead = await readHandle.read(curBuf, 0, chunkSize, readOffset);
+    let curBytes = firstRead.bytesRead;
+    readOffset += curBytes;
+
+    while (curBytes > 0) {
       const chunkStart = Date.now();
-      const { bytesRead } = await readHandle.read(buffer, 0, chunkSize, offset);
+      const writeOffset = writtenBytes;
+      const bytesToWrite = curBytes;
 
-      if (bytesRead === 0) {
-        break;
-      }
+      // Overlap reading the next chunk with writing the current chunk.
+      const nextReadPromise =
+        readOffset < totalBytes
+          ? readHandle.read(nextBuf, 0, chunkSize, readOffset)
+          : Promise.resolve({ bytesRead: 0, buffer: nextBuf });
 
-      await writeHandle.write(buffer, 0, bytesRead, offset);
-      offset += bytesRead;
+      const [, nextRead] = await Promise.all([
+        writeHandle.write(curBuf, 0, bytesToWrite, writeOffset),
+        nextReadPromise,
+      ]);
+
+      writtenBytes += bytesToWrite;
+      readOffset += nextRead.bytesRead;
 
       const pct =
         totalBytes > 0
-          ? Math.min(100, Math.round((100 * offset) / totalBytes))
+          ? Math.min(100, Math.round((100 * writtenBytes) / totalBytes))
           : 100;
 
       if (pct !== lastReportedPct) {
@@ -83,7 +244,7 @@ export const copyFileWithProgress = async (
       }
 
       if (rateBytesPerSec > 0) {
-        const expectedMs = (bytesRead / rateBytesPerSec) * 1000;
+        const expectedMs = (bytesToWrite / rateBytesPerSec) * 1000;
         const elapsedMs = Date.now() - chunkStart;
         if (expectedMs > elapsedMs) {
           await new Promise((resolve) =>
@@ -91,6 +252,11 @@ export const copyFileWithProgress = async (
           );
         }
       }
+
+      const tmp = curBuf;
+      curBuf = nextBuf;
+      nextBuf = tmp;
+      curBytes = nextRead.bytesRead;
     }
 
     if (totalBytes === 0) {
@@ -100,6 +266,45 @@ export const copyFileWithProgress = async (
     await readHandle.close();
     await writeHandle.close();
   }
+};
+
+/**
+ * Copy a file using OS native copy (`CopyFileW` / `CopyFileExW`) when unlimited
+ * for full Windows Explorer SMB speed, falling back to 4 MB double-buffered
+ * chunked copy when rate-limited or on non-Windows.
+ */
+export const copyFileWithProgress = async (
+  src: string,
+  dest: string,
+  rateMbps = -1,
+  progressCallback?: (progress: number) => void,
+): Promise<void> => {
+  await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+
+  if (rateMbps <= 0 && !progressCallback) {
+    await fs.promises.copyFile(src, dest);
+    return;
+  }
+
+  const stats = await fs.promises.stat(src);
+  const totalBytes = stats.size;
+  const cb = progressCallback ?? (() => {});
+
+  // For >=16 MB unlimited transfers on Windows, use kernel32!CopyFileEx so
+  // SMB2 multi-credit pipelining matches Windows File Explorer speed while
+  // still reporting live percentage progress.
+  if (
+    rateMbps <= 0 &&
+    process.platform === 'win32' &&
+    totalBytes >= 16 * 1024 * 1024
+  ) {
+    const usedNative = await copyFileExWindows(src, dest, cb);
+    if (usedNative) {
+      return;
+    }
+  }
+
+  await copyFileChunked(src, dest, totalBytes, rateMbps, cb);
 };
 
 /**
