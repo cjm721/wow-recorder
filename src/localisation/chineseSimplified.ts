@@ -587,7 +587,7 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.StatusTitleSmb]: 'SMB 共享',
   [Phrase.StatusDescrInvalidPath]: '配置的 SMB 共享路径不存在或无法访问。',
   [Phrase.ChatNotSupportedForProvider]: '视频聊天仅在连接到 Warcraft Recorder 云端时可用。',
-  [Phrase.TogglesHeading]: '开关',
+  [Phrase.TogglesHeading]: '全局筛选',
   [Phrase.LocalPlusLabel]: 'Local+',
   [Phrase.LocalPlusTooltip]: '将所有视图与录像标签筛选为同时包含本地和云端视角的战斗记录。',
   [Phrase.RelevantCharactersLabel]: '相关角色',

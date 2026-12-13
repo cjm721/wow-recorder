@@ -118,7 +118,7 @@ const SideMenu = (props: IProps) => {
   useEffect(() => {
     window.electron.ipcRenderer.on('updateVersionDisplay', (t: unknown) => {
       if (typeof t === 'string') {
-        setAppVersion(t.split('v')[1] as string);
+        setAppVersion(t.replace(/^Warcraft Recorder\s+v/i, ''));
       }
     });
   }, []);

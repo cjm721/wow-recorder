@@ -586,7 +586,7 @@ const RUSSIAN: Translations = {
   [Phrase.StatusTitleSmb]: 'Папка SMB',
   [Phrase.StatusDescrInvalidPath]: 'Указанный путь к папке SMB отсутствует или недоступен.',
   [Phrase.ChatNotSupportedForProvider]: 'Чат видео доступен только при подключении к Warcraft Recorder Cloud.',
-  [Phrase.TogglesHeading]: 'Переключатели',
+  [Phrase.TogglesHeading]: 'Глобальные фильтры',
   [Phrase.LocalPlusLabel]: 'Local+',
   [Phrase.LocalPlusTooltip]: 'Фильтровать все экраны и вкладки Записей только по пулам, где есть и локальные, и облачные записи.',
   [Phrase.RelevantCharactersLabel]: 'Нужные персонажи',

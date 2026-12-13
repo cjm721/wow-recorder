@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.0] - 2026-12-13
+### Changed
+- Reset fork version numbering to `1.0.0` while tracking upstream Warcraft Recorder `baseVersion` (`7.16.2`) separately in `release/app/package.json`, startup logs, and the sidebar footer.
+- Renamed the sidebar `Toggles` heading to `Global Filters` across all locales.
+
 ## [7.16.13] - 2026-12-13
 ### Added
 - Added a **Toggles** section in the left sidebar between Recordings and Settings with a **Local+** switch (filtering all views and Recordings tabs to pulls with both local and cloud viewpoints) and a **Relevant Characters** switch.

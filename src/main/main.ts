@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import {
   app,
@@ -39,12 +40,34 @@ import AsyncQueue from 'utils/AsyncQueue';
 import { getApplicationLogDir, setupApplicationLogging } from './logging';
 
 setupApplicationLogging();
+
+const getBaseVersion = (): string | undefined => {
+  const candidates = [
+    path.join(app.getAppPath(), 'package.json'),
+    path.join(app.getAppPath(), 'release', 'app', 'package.json'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      const raw = fs.readFileSync(candidate, 'utf-8');
+      const parsed = JSON.parse(raw) as { baseVersion?: string };
+      if (parsed.baseVersion) return parsed.baseVersion;
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return undefined;
+};
+
 const appVersion = app.getVersion();
+const baseVersion = getBaseVersion();
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const tzOffset = new Date().getTimezoneOffset() * -1; // Offset is wrong direction so flip it.
 const tzOffsetStr = `UTC${tzOffset >= 0 ? '+' : ''}${tzOffset / 60}`;
 
-console.info('[Main] App starting, version:', appVersion);
+console.info(
+  '[Main] App starting, version:',
+  baseVersion ? `${appVersion} (base ${baseVersion})` : appVersion,
+);
 console.info('[Main] Node version', process.versions.node);
 console.info('[Main] Electron version:', process.versions.electron);
 console.info('[Main] ICU version', process.versions.icu);
@@ -238,10 +261,10 @@ const createWindow = async () => {
     }
 
     // This shows the correct version on a release build, not during development.
-    window.webContents.send(
-      'updateVersionDisplay',
-      `Warcraft Recorder v${appVersion}`,
-    );
+    const versionText = baseVersion
+      ? `Warcraft Recorder v${appVersion} (Base ${baseVersion})`
+      : `Warcraft Recorder v${appVersion}`;
+    window.webContents.send('updateVersionDisplay', versionText);
 
     const startMinimized = cfg.get<boolean>('startMinimized');
     if (!startMinimized) window.show();

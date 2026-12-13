@@ -586,7 +586,7 @@ const FRENCH: Translations = {
   [Phrase.StatusTitleSmb]: 'Partage SMB',
   [Phrase.StatusDescrInvalidPath]: 'Le chemin de partage SMB configuré est manquant ou inaccessible.',
   [Phrase.ChatNotSupportedForProvider]: 'Le chat vidéo n\'est disponible qu\'avec Warcraft Recorder Cloud.',
-  [Phrase.TogglesHeading]: 'Filtres rapides',
+  [Phrase.TogglesHeading]: 'Filtres globaux',
   [Phrase.LocalPlusLabel]: 'Local+',
   [Phrase.LocalPlusTooltip]: 'Filtre toutes les vues et les onglets Enregistrements sur les pulls ayant des points de vue locaux et cloud.',
   [Phrase.RelevantCharactersLabel]: 'Personnages pertinents',
