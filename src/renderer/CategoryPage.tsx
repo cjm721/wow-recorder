@@ -41,6 +41,7 @@ import {
   getVideoStorageFilter,
   hasLocalAndCloudViewpoints,
   hasRelevantCharacterInGroup,
+  isGroupWithinDaysOld,
   lockVideos,
   povDiskFirstNameSort,
 } from './rendererutils';
@@ -103,6 +104,7 @@ const CategoryPage = (props: IProps) => {
     storageFilter,
     localPlusFilter,
     relevantCharactersFilter,
+    daysOldCutoffMs,
     chatOpen,
   } = appState;
 
@@ -160,6 +162,12 @@ const CategoryPage = (props: IProps) => {
       );
     }
 
+    if (daysOldCutoffMs !== null) {
+      correlated = correlated.filter((v) =>
+        isGroupWithinDaysOld(v, daysOldCutoffMs),
+      );
+    }
+
     return correlated;
   }, [
     categoryState,
@@ -167,6 +175,7 @@ const CategoryPage = (props: IProps) => {
     localPlusFilter,
     relevantCharactersFilter,
     relevantCharacters,
+    daysOldCutoffMs,
   ]);
 
   // Now apply filtering based on search tags and date range. Build a lookup

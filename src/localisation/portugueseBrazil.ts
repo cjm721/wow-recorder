@@ -606,6 +606,9 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.UpdateCheckDownloadingText]: 'Baixando atualização em segundo plano. Você será avisado quando estiver pronta para instalar.',
   [Phrase.UpdateCheckUnavailableText]: 'A verificação de atualizações está disponível apenas em builds instaladas.',
   [Phrase.UpdateCheckFailedTitle]: 'Falha ao verificar atualizações',
+  [Phrase.DaysOldFilterLabel]: 'Dias máximos',
+  [Phrase.DaysOldFilterPlaceholder]: 'Todos',
+  [Phrase.DaysOldFilterTooltip]: 'Limita todas as visualizações e abas às gravações dos últimos N dias (vazio ou 0 = sem limite).',
 };
 
 export default PORTUGUESE_BRAZIL;

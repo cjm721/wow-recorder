@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.3] - 2026-12-13
+### Added
+- Added a **Days Old** filter in the **Global Filters** sidebar section to limit recordings and category counts across all views to the last `N` days.
+
 ## [1.0.2] - 2026-12-13
 ### Added
 - Added SMB file watcher active icon and circular fallback timer ring inside the bottom row of the SMB Share status card (replaced by a red circular scan progress indicator during active share scans).

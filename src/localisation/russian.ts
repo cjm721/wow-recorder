@@ -606,6 +606,9 @@ const RUSSIAN: Translations = {
   [Phrase.UpdateCheckDownloadingText]: 'Загрузка обновления в фоновом режиме. Вы получите уведомление, когда оно будет готово к установке.',
   [Phrase.UpdateCheckUnavailableText]: 'Проверка обновлений доступна только в установленной сборке.',
   [Phrase.UpdateCheckFailedTitle]: 'Не удалось проверить обновления',
+  [Phrase.DaysOldFilterLabel]: 'За сколько дней',
+  [Phrase.DaysOldFilterPlaceholder]: 'Все',
+  [Phrase.DaysOldFilterTooltip]: 'Ограничить все экраны и вкладки записями за последние N дней (пусто или 0 = без ограничений).',
 };
 
 export default RUSSIAN;
