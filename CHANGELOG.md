@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [7.16.8] - 2026-12-12
+### Changed
+- Replaced 4,000+ per-file `stat` calls on Windows SMB shares with a single batch SMB2 `QUERY_DIRECTORY` enumeration pass (`DirectoryInfo.EnumerateFileSystemInfos`), removed duplicate root `readdir`, and reused scanned entries between housekeeping and video refresh.
+
+### Fixed
+- Changed SMB connectivity probing from full `readdir` to `O(1)` `opendir` (single-entry check), decoupled read (15s) and write (5s) probe timeouts so slow write checks fall back to read-only instead of blocking playback, and deduplicated in-flight read probes across retries.
+- Switched tagged CI GitHub Release publishing from `electron-builder --publish always` to `gh release` after local packaging to avoid `electron-builder`'s `422 already_exists` concurrent release race.
+
 ## [7.16.7] - 2026-12-12
 ### Added
 - Real-time SMB2 `CHANGE_NOTIFY` directory watcher (`fs.watch` recursive) with automatic re-arming on watcher error or OS resume, plus optional fallback polling (`0` = notifications only) and manual Refresh button.

@@ -300,6 +300,78 @@ describe('SmbRemoteClient', () => {
 
     client.dispose();
   });
+
+  test('discovers root-level videos alongside subfolders and probes empty/missing shares quickly', async () => {
+    const shareDir = await makeTempDir('wcr-smb-root-');
+    mockUserDataDir = await makeTempDir('wcr-userdata-root-');
+
+    mockCloudConfig = {
+      cloudProvider: 'smb',
+      cloudStorage: true,
+      cloudUpload: true,
+      cloudAccountName: '',
+      cloudAccountPassword: '',
+      cloudGuildName: '',
+      smbRemotePath: shareDir,
+      smbStorageLimit: false,
+      smbMaxStorage: 100,
+      remotePollIntervalSec: 0,
+      remoteCacheEnabled: false,
+      remoteCachePath: '',
+      remoteCacheMaxStorage: 10,
+      remoteClientId: 'client02',
+    };
+
+    // Root-level pair (like a host's existing recordings folder) + depth-1 subfolder pair.
+    await fs.promises.writeFile(
+      path.join(shareDir, '2026-12-12 19-00-00 - Boss (Wipe).mp4'),
+      Buffer.alloc(1024, 1),
+    );
+    await fs.promises.writeFile(
+      path.join(shareDir, '2026-12-12 19-00-00 - Boss (Wipe).json'),
+      JSON.stringify(makeSampleMetadata('HostRaider', 'Player-0001')),
+    );
+
+    const subDir = path.join(shareDir, 'SubRaider-abcd1234');
+    await fs.promises.mkdir(subDir, { recursive: true });
+    await fs.promises.writeFile(
+      path.join(subDir, '2026-12-12 19-05-00 - Boss (Kill).mp4'),
+      Buffer.alloc(2048, 2),
+    );
+    await fs.promises.writeFile(
+      path.join(subDir, '2026-12-12 19-05-00 - Boss (Kill).json'),
+      JSON.stringify(makeSampleMetadata('SubRaider', 'Player-0002')),
+    );
+
+    const client = SmbRemoteClient.getInstance();
+    const okProbe = await client.testConnection(shareDir);
+    expect(okProbe.ok).toBe(true);
+    expect(okProbe.readable).toBe(true);
+    expect(okProbe.writable).toBe(true);
+
+    const missingProbe = await client.testConnection(
+      path.join(shareDir, 'does-not-exist'),
+    );
+    expect(missingProbe.ok).toBe(false);
+    expect(missingProbe.readable).toBe(false);
+
+    sentMessages.length = 0;
+    await client.configure();
+    expect(await client.ready()).toBe(true);
+
+    const setVideosEvents = sentMessages.filter(
+      (m) => m.channel === 'setCloudVideos',
+    );
+    const loaded = setVideosEvents[setVideosEvents.length - 1]
+      .args[0] as RendererVideo[];
+    expect(loaded).toHaveLength(2);
+    expect(loaded.map((v) => v.player?._name).sort()).toEqual([
+      'HostRaider',
+      'SubRaider',
+    ]);
+
+    client.dispose();
+  });
 });
 
 describe('parseVodRequestPath', () => {
