@@ -47,15 +47,23 @@ jobs:
       - name: Disable code signing
         run: npm pkg delete build.win.signtoolOptions
 
-      - name: Package (unsigned CI artifact)
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+      - name: Package (unsigned)
         run: npx electron-builder build --publish never
 
-      - name: Package and Publish GitHub Release
+      - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder build --publish always
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(release/build/WarcraftRecorder-Setup-*.exe release/build/WarcraftRecorder-Setup-*.exe.blockmap release/build/latest.yml)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "$GITHUB_REF_NAME" --generate-notes
+          fi
 
       - name: Upload installer artifact
         if: "!startsWith(github.ref, 'refs/tags/v')"

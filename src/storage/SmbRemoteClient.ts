@@ -1,3 +1,4 @@
+import { execFile } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { app, powerMonitor } from 'electron';
@@ -138,6 +139,10 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private refreshQueued = false;
   private lastError: string | undefined;
   private configureSeq = 0;
+  private inFlightReadProbes = new Map<
+    string,
+    Promise<{ readable: boolean; error?: string }>
+  >();
 
   /**
    * Maps remoteKey (or videoName fallback) -> full path for quick mutations.
@@ -232,7 +237,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     }
 
     console.info('[SmbRemoteClient] Probing share:', this.remotePath);
-    const probe = await this.probeShareWithTimeout(this.remotePath, 10000);
+    const probe = await this.probeShare(this.remotePath);
 
     if (seq !== this.configureSeq) {
       return;
@@ -296,35 +301,22 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     }
   }
 
-  private async probeShareWithTimeout(
-    targetPath: string,
+  private withTimeout<T>(
+    promise: Promise<T>,
     timeoutMs: number,
-  ): Promise<{
-    readable: boolean;
-    writable: boolean;
-    error?: string;
-  }> {
+    onTimeout: () => T,
+  ): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
-    try {
-      return await Promise.race([
-        this.probeShare(targetPath),
-        new Promise<{
-          readable: false;
-          writable: false;
-          error: string;
-        }>((resolve) => {
-          timer = setTimeout(() => {
-            resolve({
-              readable: false,
-              writable: false,
-              error: `SMB share check timed out after ${Math.round(timeoutMs / 1000)}s`,
-            });
-          }, timeoutMs);
-        }),
-      ]);
-    } finally {
+    return Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(onTimeout());
+        }, timeoutMs);
+      }),
+    ]).finally(() => {
       if (timer) clearTimeout(timer);
-    }
+    });
   }
 
   private startWatching(): void {
@@ -426,43 +418,123 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     };
   }
 
+  private runReadProbeOp(
+    targetPath: string,
+  ): Promise<{ readable: boolean; error?: string }> {
+    const existing = this.inFlightReadProbes.get(targetPath);
+    if (existing) {
+      return existing;
+    }
+
+    const op = (async (): Promise<{ readable: boolean; error?: string }> => {
+      const start = Date.now();
+      let step = 'stat';
+      try {
+        const stats = await fs.promises.stat(targetPath);
+        if (!stats.isDirectory()) {
+          return {
+            readable: false,
+            error: 'Configured path is not a directory',
+          };
+        }
+
+        step = 'opendir';
+        const dir = await fs.promises.opendir(targetPath);
+        try {
+          await dir.read();
+        } finally {
+          await dir.close();
+        }
+
+        const elapsed = Date.now() - start;
+        if (elapsed > 2000) {
+          console.info(
+            `[SmbRemoteClient] Read probe succeeded in ${elapsed}ms`,
+          );
+        }
+        return { readable: true };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        console.warn(
+          `[SmbRemoteClient] Read probe failed at ${step} after ${Date.now() - start}ms:`,
+          msg,
+        );
+        return { readable: false, error: msg };
+      }
+    })();
+
+    this.inFlightReadProbes.set(targetPath, op);
+    void op.finally(() => {
+      if (this.inFlightReadProbes.get(targetPath) === op) {
+        this.inFlightReadProbes.delete(targetPath);
+      }
+    });
+    return op;
+  }
+
   private async probeShare(targetPath: string): Promise<{
     readable: boolean;
     writable: boolean;
     error?: string;
   }> {
-    try {
-      const stats = await fs.promises.stat(targetPath);
-      if (!stats.isDirectory()) {
-        return {
-          readable: false,
-          writable: false,
-          error: 'Configured path is not a directory',
-        };
-      }
+    const readTimeoutMs = 15000;
+    const readRes = await this.withTimeout(
+      this.runReadProbeOp(targetPath),
+      readTimeoutMs,
+      () => ({
+        readable: false,
+        error: `SMB read check timed out after ${Math.round(readTimeoutMs / 1000)}s`,
+      }),
+    );
 
-      await fs.promises.readdir(targetPath);
-    } catch (error) {
+    if (!readRes.readable) {
       return {
         readable: false,
         writable: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: readRes.error,
       };
     }
 
-    // Verify real write+delete permission by touching and removing a hidden probe.
+    // Verify real write+delete permission separately so a slow/blocked write
+    // never hides read access to the share.
     const probeFile = path.join(
       targetPath,
       `.wcr-probe-${this.clientId || 'test'}-${Date.now()}`,
     );
 
-    try {
-      await fs.promises.writeFile(probeFile, 'ok', 'utf-8');
-      await fs.promises.unlink(probeFile);
-      return { readable: true, writable: true };
-    } catch {
-      return { readable: true, writable: false };
+    const writeStart = Date.now();
+    const writeTimeoutMs = 5000;
+    const writeRes = await this.withTimeout(
+      (async (): Promise<{ writable: boolean; reason?: string }> => {
+        try {
+          await fs.promises.writeFile(probeFile, 'ok', 'utf-8');
+          await fs.promises.unlink(probeFile);
+          return { writable: true };
+        } catch (err) {
+          return {
+            writable: false,
+            reason: err instanceof Error ? err.message : String(err),
+          };
+        }
+      })(),
+      writeTimeoutMs,
+      () => ({
+        writable: false,
+        reason: `write check timed out after ${Math.round(writeTimeoutMs / 1000)}s`,
+      }),
+    );
+
+    if (!writeRes.writable) {
+      console.warn(
+        `[SmbRemoteClient] Write probe marked share read-only after ${Date.now() - writeStart}ms:`,
+        writeRes.reason,
+      );
     }
+
+    return {
+      readable: true,
+      writable: writeRes.writable,
+    };
   }
 
   public async refreshStatus(): Promise<void> {
@@ -491,7 +563,9 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     send('updateCloudStatus', status);
   }
 
-  public async refreshVideos(): Promise<void> {
+  public async refreshVideos(
+    preloadedEntries?: SmbDiscoveredEntry[],
+  ): Promise<void> {
     if (this.refreshInFlight) {
       this.refreshQueued = true;
       return this.refreshInFlight;
@@ -499,7 +573,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
 
     this.refreshInFlight = (async () => {
       try {
-        const videos = await this.getVideos();
+        const videos = await this.getVideos(preloadedEntries);
         send('setCloudVideos', videos);
         await this.refreshStatus();
       } finally {
@@ -514,13 +588,15 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     return this.refreshInFlight;
   }
 
-  private async getVideos(): Promise<RendererVideo[]> {
+  private async getVideos(
+    preloadedEntries?: SmbDiscoveredEntry[],
+  ): Promise<RendererVideo[]> {
     const rdy = await this.ready();
     if (!rdy) {
       return [];
     }
 
-    const entries = await this.discoverEntries();
+    const entries = preloadedEntries ?? (await this.discoverEntries());
     this.knownEntries.clear();
     this.usage = 0;
 
@@ -611,18 +687,284 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   }
 
   /**
-   * Discover MP4 + JSON pairs in the SMB root and 1-level uploader subfolders
-   * using bounded concurrency to avoid sequential stat bottlenecks.
+   * Enumerate SMB root and depth-1 subdirectories in a single Windows SMB2
+   * QUERY_DIRECTORY pass via .NET DirectoryInfo to avoid N*stat round-trips.
+   */
+  private runWindowsShareEnumeration(rootPath: string): Promise<Array<{
+    prefix: string;
+    name: string;
+    isDir: boolean;
+    isLink: boolean;
+    size: number;
+    mtimeMs: number;
+  }> | null> {
+    if (process.platform !== 'win32') {
+      return Promise.resolve(null);
+    }
+
+    const script = `
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$t = [char]9
+$root = $env:WCR_SMB_ROOT
+$subDirs = New-Object System.Collections.Generic.List[string]
+try {
+  $di = [System.IO.DirectoryInfo]::new($root)
+  foreach ($f in $di.EnumerateFileSystemInfos()) {
+    $name = $f.Name
+    if ($name -eq '@eaDir' -or $name -eq '#recycle' -or $name -eq '.temp' -or $name -eq 'desktop.ini' -or $name -eq 'Thumbs.db' -or $name -eq '.DS_Store' -or $name.StartsWith('.Trash') -or $name.StartsWith('.wcr-probe-') -or $name.EndsWith('.part')) {
+      continue
+    }
+    $isDir = ($f.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0
+    $isLink = ($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+    if ($isDir) {
+      $subDirs.Add($name)
+      continue
+    }
+    if (-not $isLink -and -not $name.EndsWith('.mp4') -and -not $name.EndsWith('.json')) {
+      continue
+    }
+    $size = if ($isLink) { 0 } else { $f.Length }
+    $utc = [DateTime]::SpecifyKind($f.LastWriteTimeUtc, [DateTimeKind]::Utc)
+    $mtime = ([DateTimeOffset]$utc).ToUnixTimeMilliseconds()
+    $linkFlag = if ($isLink) { '1' } else { '0' }
+    [Console]::Out.WriteLine("ENT\${t}.\${t}\${name}\${t}0\${t}\${linkFlag}\${t}\${size}\${t}\${mtime}")
+  }
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
+foreach ($subName in $subDirs) {
+  try {
+    $sdi = [System.IO.DirectoryInfo]::new([System.IO.Path]::Combine($root, $subName))
+    foreach ($f in $sdi.EnumerateFileSystemInfos()) {
+      $name = $f.Name
+      if (-not $name.EndsWith('.mp4') -and -not $name.EndsWith('.json')) {
+        continue
+      }
+      if ($name.StartsWith('.Trash') -or $name.StartsWith('.wcr-probe-') -or $name.EndsWith('.part')) {
+        continue
+      }
+      $isDir = ($f.Attributes -band [System.IO.FileAttributes]::Directory) -ne 0
+      if ($isDir) { continue }
+      $isLink = ($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+      $size = if ($isLink) { 0 } else { $f.Length }
+      $utc = [DateTime]::SpecifyKind($f.LastWriteTimeUtc, [DateTimeKind]::Utc)
+      $mtime = ([DateTimeOffset]$utc).ToUnixTimeMilliseconds()
+      $linkFlag = if ($isLink) { '1' } else { '0' }
+      [Console]::Out.WriteLine("ENT\${t}\${subName}\${t}\${name}\${t}0\${t}\${linkFlag}\${t}\${size}\${t}\${mtime}")
+    }
+  } catch {
+  }
+}
+`;
+
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+
+    return new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-NoLogo',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-EncodedCommand',
+          encoded,
+        ],
+        {
+          env: { ...process.env, WCR_SMB_ROOT: rootPath },
+          maxBuffer: 64 * 1024 * 1024,
+          timeout: 30000,
+          windowsHide: true,
+        },
+        (err, stdout) => {
+          if (err) {
+            console.warn(
+              '[SmbRemoteClient] Fast SMB batch enumeration failed, falling back to Node fs:',
+              err.message,
+            );
+            resolve(null);
+            return;
+          }
+
+          const rows: Array<{
+            prefix: string;
+            name: string;
+            isDir: boolean;
+            isLink: boolean;
+            size: number;
+            mtimeMs: number;
+          }> = [];
+
+          const lines = stdout.split(/\r?\n/);
+          for (const line of lines) {
+            if (!line.startsWith('ENT\t')) continue;
+            const parts = line.split('\t');
+            if (parts.length !== 7) continue;
+
+            const prefix = parts[1] === '.' ? '' : parts[1];
+            const name = parts[2];
+            const isDir = parts[3] === '1';
+            const isLink = parts[4] === '1';
+            const size = Number(parts[5]) || 0;
+            const mtimeMs = Number(parts[6]) || 0;
+            rows.push({ prefix, name, isDir, isLink, size, mtimeMs });
+          }
+
+          resolve(rows);
+        },
+      );
+    });
+  }
+
+  /**
+   * Discover MP4 + JSON pairs in the SMB root and 1-level uploader subfolders.
    */
   private async discoverEntries(): Promise<SmbDiscoveredEntry[]> {
-    const candidateDirs: Array<{ dir: string; prefix: string }> = [
-      { dir: this.remotePath, prefix: '' },
-    ];
+    const start = Date.now();
+    const fastRows = await this.runWindowsShareEnumeration(this.remotePath);
+    if (fastRows !== null) {
+      const entries = await this.buildEntriesFromWindowsRows(fastRows);
+      console.info(
+        `[SmbRemoteClient] Discovered ${entries.length} video(s) in ${Date.now() - start}ms (batch SMB pass)`,
+      );
+      return entries;
+    }
+
+    const entries = await this.discoverEntriesNode();
+    console.info(
+      `[SmbRemoteClient] Discovered ${entries.length} video(s) in ${Date.now() - start}ms`,
+    );
+    return entries;
+  }
+
+  private async buildEntriesFromWindowsRows(
+    rows: Array<{
+      prefix: string;
+      name: string;
+      isDir: boolean;
+      isLink: boolean;
+      size: number;
+      mtimeMs: number;
+    }>,
+  ): Promise<SmbDiscoveredEntry[]> {
+    type FileMeta = {
+      name: string;
+      isLink: boolean;
+      size: number;
+      mtimeMs: number;
+    };
+
+    const byPrefix = new Map<string, Map<string, FileMeta>>();
+    const symlinkDirsToCheck: string[] = [];
+
+    for (const row of rows) {
+      if (row.prefix === '' && row.isLink && !row.isDir) {
+        symlinkDirsToCheck.push(row.name);
+        continue;
+      }
+
+      if (isIgnoredEntry(row.name) || row.isDir) {
+        continue;
+      }
+
+      let map = byPrefix.get(row.prefix);
+      if (!map) {
+        map = new Map<string, FileMeta>();
+        byPrefix.set(row.prefix, map);
+      }
+      map.set(row.name, {
+        name: row.name,
+        isLink: row.isLink,
+        size: row.size,
+        mtimeMs: row.mtimeMs,
+      });
+    }
+
+    // Traverse any root-level symlink that targets a folder without Directory attr.
+    for (const name of symlinkDirsToCheck) {
+      const fullPath = path.join(this.remotePath, name);
+      try {
+        const targetStat = await fs.promises.stat(fullPath);
+        if (targetStat.isDirectory()) {
+          const names = await fs.promises.readdir(fullPath);
+          const map = new Map<string, FileMeta>();
+          for (const child of names) {
+            if (isIgnoredEntry(child)) continue;
+            if (!child.endsWith('.mp4') && !child.endsWith('.json')) continue;
+            map.set(child, {
+              name: child,
+              isLink: true, // Force stat below since readdir has no size/mtime.
+              size: 0,
+              mtimeMs: 0,
+            });
+          }
+          byPrefix.set(name, map);
+        }
+      } catch {
+        // Ignore broken symlink.
+      }
+    }
+
+    const entries: SmbDiscoveredEntry[] = [];
+    const pairsNeedingStat: Array<{
+      remoteKey: string;
+      mp4Path: string;
+      jsonPath: string;
+    }> = [];
+
+    for (const [prefix, files] of byPrefix.entries()) {
+      const dir = prefix ? path.join(this.remotePath, prefix) : this.remotePath;
+
+      for (const [name, mp4Meta] of files.entries()) {
+        if (!name.endsWith('.mp4')) continue;
+        const jsonName = `${name.slice(0, -4)}.json`;
+        const jsonMeta = files.get(jsonName);
+        if (!jsonMeta) continue;
+
+        const remoteKey = prefix ? `${prefix}/${name}` : name;
+        const mp4Path = path.join(dir, name);
+        const jsonPath = path.join(dir, jsonName);
+
+        if (!mp4Meta.isLink && !jsonMeta.isLink) {
+          entries.push({
+            remoteKey,
+            mp4Path,
+            jsonPath,
+            mp4Size: mp4Meta.size,
+            mp4MtimeMs: mp4Meta.mtimeMs,
+            jsonVersion: `${jsonMeta.mtimeMs}:${jsonMeta.size}:${mp4Meta.size}`,
+          });
+        } else {
+          pairsNeedingStat.push({ remoteKey, mp4Path, jsonPath });
+        }
+      }
+    }
+
+    if (pairsNeedingStat.length > 0) {
+      const extra = await this.statPairBatch(pairsNeedingStat);
+      entries.push(...extra);
+    }
+
+    return entries;
+  }
+
+  private async discoverEntriesNode(): Promise<SmbDiscoveredEntry[]> {
+    const subDirs: Array<{ dir: string; prefix: string }> = [];
+    const rawPairs: Array<{
+      remoteKey: string;
+      mp4Path: string;
+      jsonPath: string;
+    }> = [];
 
     try {
       const rootDirents = await fs.promises.readdir(this.remotePath, {
         withFileTypes: true,
       });
+
+      const rootNames = new Set<string>();
 
       for (const dirent of rootDirents) {
         if (isIgnoredEntry(dirent.name)) {
@@ -642,12 +984,17 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         }
 
         if (isDir) {
-          candidateDirs.push({
+          subDirs.push({
             dir: path.join(this.remotePath, dirent.name),
             prefix: dirent.name,
           });
+        } else {
+          rootNames.add(dirent.name);
         }
       }
+
+      // Collect root pairs directly from rootDirents without a second readdir.
+      this.collectPairsFromNames(rootNames, this.remotePath, '', rawPairs);
     } catch (error) {
       console.error('[SmbRemoteClient] Failed listing root share:', error);
       return [];
@@ -655,44 +1002,50 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
 
     console.info(
       '[SmbRemoteClient] Scanning',
-      candidateDirs.length,
+      subDirs.length + 1,
       'share folder(s)',
     );
 
-    const rawPairs: Array<{
-      remoteKey: string;
-      mp4Path: string;
-      jsonPath: string;
-    }> = [];
-
-    for (const { dir, prefix } of candidateDirs) {
+    for (const { dir, prefix } of subDirs) {
       try {
         const names = await fs.promises.readdir(dir);
-        const nameSet = new Set(names);
-
-        names.forEach((name) => {
-          if (isIgnoredEntry(name) || !name.endsWith('.mp4')) {
-            return;
-          }
-
-          const base = name.slice(0, -4);
-          const jsonName = `${base}.json`;
-          if (!nameSet.has(jsonName)) {
-            return;
-          }
-
-          const remoteKey = prefix ? `${prefix}/${name}` : name;
-          rawPairs.push({
-            remoteKey,
-            mp4Path: path.join(dir, name),
-            jsonPath: path.join(dir, jsonName),
-          });
-        });
+        this.collectPairsFromNames(new Set(names), dir, prefix, rawPairs);
       } catch (err) {
         console.warn('[SmbRemoteClient] Failed reading dir:', dir, String(err));
       }
     }
 
+    return this.statPairBatch(rawPairs);
+  }
+
+  private collectPairsFromNames(
+    nameSet: Set<string>,
+    dir: string,
+    prefix: string,
+    out: Array<{ remoteKey: string; mp4Path: string; jsonPath: string }>,
+  ): void {
+    nameSet.forEach((name) => {
+      if (isIgnoredEntry(name) || !name.endsWith('.mp4')) {
+        return;
+      }
+
+      const jsonName = `${name.slice(0, -4)}.json`;
+      if (!nameSet.has(jsonName)) {
+        return;
+      }
+
+      const remoteKey = prefix ? `${prefix}/${name}` : name;
+      out.push({
+        remoteKey,
+        mp4Path: path.join(dir, name),
+        jsonPath: path.join(dir, jsonName),
+      });
+    });
+  }
+
+  private async statPairBatch(
+    rawPairs: Array<{ remoteKey: string; mp4Path: string; jsonPath: string }>,
+  ): Promise<SmbDiscoveredEntry[]> {
     const entries: SmbDiscoveredEntry[] = [];
     const batchSize = 32;
 
@@ -776,8 +1129,12 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       await fs.promises.rename(partJsonPath, jsonPath);
     }
 
-    await this.runHousekeeping();
-    await this.refreshVideos();
+    let nextEntries: SmbDiscoveredEntry[] | undefined;
+    if (this.storageLimitEnabled && this.limit > 0) {
+      const scanned = await this.discoverEntries();
+      nextEntries = await this.runHousekeeping(scanned);
+    }
+    await this.refreshVideos(nextEntries);
   }
 
   public async postVideo(): Promise<void> {
@@ -984,20 +1341,23 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     await this.refreshVideos();
   }
 
-  private async runHousekeeping(): Promise<void> {
+  private async runHousekeeping(
+    preloadedEntries?: SmbDiscoveredEntry[],
+  ): Promise<SmbDiscoveredEntry[]> {
+    const entries = preloadedEntries ?? (await this.discoverEntries());
     if (!this.storageLimitEnabled || this.limit <= 0) {
-      return;
+      return entries;
     }
 
-    const entries = await this.discoverEntries();
     const totalBytes = entries.reduce((sum, e) => sum + e.mp4Size, 0);
 
     if (totalBytes <= this.limit) {
-      return;
+      return entries;
     }
 
     const bytesToFree = totalBytes - this.limit * 0.95;
     let freed = 0;
+    const deletedKeys = new Set<string>();
 
     const oldestFirst = [...entries].sort(
       (a, b) => a.mp4MtimeMs - b.mp4MtimeMs,
@@ -1018,6 +1378,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         await fs.promises.unlink(entry.mp4Path);
         await fs.promises.unlink(entry.jsonPath).catch(() => {});
         this.metadataCache.delete(entry.remoteKey);
+        deletedKeys.add(entry.remoteKey);
         freed += entry.mp4Size;
       } catch (err) {
         console.warn(
@@ -1031,5 +1392,9 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     if (freed > 0) {
       await this.metadataCache.save();
     }
+
+    return deletedKeys.size > 0
+      ? entries.filter((e) => !deletedKeys.has(e.remoteKey))
+      : entries;
   }
 }
