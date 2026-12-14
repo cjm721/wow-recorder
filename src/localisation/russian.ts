@@ -609,6 +609,8 @@ const RUSSIAN: Translations = {
   [Phrase.DaysOldFilterLabel]: 'За сколько дней',
   [Phrase.DaysOldFilterPlaceholder]: 'Все',
   [Phrase.DaysOldFilterTooltip]: 'Ограничить все экраны и вкладки записями за последние N дней (пусто или 0 = без ограничений).',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Лимит в бою (МБ/с)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Ограничивать скорость загрузки, скачивания и кэширования SMB (МБ/с) во время боя/записи (0 = без ограничений).',
 };
 
 export default RUSSIAN;

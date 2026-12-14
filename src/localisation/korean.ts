@@ -610,6 +610,8 @@ const KOREAN: Translations = {
   [Phrase.DaysOldFilterLabel]: '보관 일수',
   [Phrase.DaysOldFilterPlaceholder]: '전체',
   [Phrase.DaysOldFilterTooltip]: '모든 보기와 녹화 탭을 최근 N일 이내 녹화로 제한합니다 (비어 있거나 0 = 제한 없음).',
+  [Phrase.RemoteCombatRateLimitLabel]: '전투 중 속도 제한 (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: '전투 또는 녹화 중에 지연 현상을 방지하기 위해 SMB 업로드, 다운로드 및 캐시 속도를 제한합니다 (0 = 제한 없음).',
 };
 
 export default KOREAN;

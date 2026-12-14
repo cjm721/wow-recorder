@@ -495,6 +495,7 @@ type CloudConfig = {
   cloudGuildName: string;
   smbRemotePath: string;
   remotePollIntervalSec: number;
+  remoteCombatRateLimitMbps: number;
   remoteCacheEnabled: boolean;
   remoteCachePath: string;
   remoteCacheMaxStorage: number;

@@ -609,6 +609,8 @@ const ITALIAN: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Età max (giorni)',
   [Phrase.DaysOldFilterPlaceholder]: 'Tutti',
   [Phrase.DaysOldFilterTooltip]: 'Limita tutte le viste e schede alle registrazioni degli ultimi N giorni (vuoto o 0 = nessun limite).',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Velocità in combattimento (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Limita caricamenti, download e cache SMB a questa velocità (MB/s) durante il combattimento/registrazione (0 = nessun limite).',
 };
 
 export default ITALIAN;

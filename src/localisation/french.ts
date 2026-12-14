@@ -609,6 +609,8 @@ const FRENCH: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Âge max (jours)',
   [Phrase.DaysOldFilterPlaceholder]: 'Tous',
   [Phrase.DaysOldFilterTooltip]: 'Limiter toutes les vues et onglets aux enregistrements des N derniers jours (vide ou 0 = aucune limite).',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Vitesse en combat (Mo/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Limiter les transferts et la mise en cache SMB à cette vitesse (Mo/s) pendant le combat/enregistrement (0 = illimité).',
 };
 
 export default FRENCH;

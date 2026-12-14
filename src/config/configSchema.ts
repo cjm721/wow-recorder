@@ -75,6 +75,7 @@ export type ConfigurationSchema = {
   cloudUpload: boolean;
   smbRemotePath: string;
   remotePollIntervalSec: number;
+  remoteCombatRateLimitMbps: number;
   remoteCacheEnabled: boolean;
   remoteCachePath: string;
   remoteCacheMaxStorage: number;
@@ -493,6 +494,13 @@ export const configSchema = {
     default: 0,
     minimum: 0,
     maximum: 3600,
+  },
+  remoteCombatRateLimitMbps: {
+    description: Phrase.RemoteCombatRateLimitDescription,
+    type: 'integer',
+    default: 5,
+    minimum: 0,
+    maximum: 1000,
   },
   remoteCacheEnabled: {
     description: Phrase.RemoteCacheEnabledDescription,

@@ -6,9 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 ### Changed
-- Rebased fork onto upstream Warcraft Recorder tag `7.16.1` (`baseVersion: 7.16.1`).
 ### Added
 ### Fixed
+
+## [1.0.4] - 2026-12-14
+### Added
+- Added an **In-Combat Speed (MB/s)** setting (`remoteCombatRateLimitMbps`, default `5 MB/s`) in **Settings → Cloud** to dynamically throttle SMB uploads, downloads, and background view caching while recording/in combat and resume full speed once combat ends.
+- Set Windows `CopyFileEx` transfer helpers to `BelowNormal` CPU priority and `IoPriorityLow` local disk I/O priority.
+
+### Changed
+- Rebased fork onto upstream Warcraft Recorder tag `7.16.1` (`baseVersion: 7.16.1`).
 
 ## [1.0.3] - 2026-12-13
 ### Added

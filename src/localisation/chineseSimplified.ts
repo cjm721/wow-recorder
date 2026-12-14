@@ -610,6 +610,8 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.DaysOldFilterLabel]: '保留天数',
   [Phrase.DaysOldFilterPlaceholder]: '全部',
   [Phrase.DaysOldFilterTooltip]: '将所有视图和录像标签限制为最近 N 天的录像（留空或 0 表示不限制）。',
+  [Phrase.RemoteCombatRateLimitLabel]: '战斗中限速 (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: '在战斗或录制期间将 SMB 上传、下载及本地缓存限制为此速度（MB/s，0 = 不限速）。',
 };
 
 export default CHINESE_SIMPLIFIED;

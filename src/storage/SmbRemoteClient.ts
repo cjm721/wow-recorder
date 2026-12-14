@@ -94,10 +94,16 @@ const DOTNET_WATCHER_ENCODED = Buffer.from(
 const sanitizePathSegment = (value: string) =>
   value.replace(/[<>:"/\\|?*]/g, '_').trim() || 'unknown';
 
+export type TransferThrottleControl = {
+  initialMaxBytesPerSec?: number;
+  register?: (setRateBytesPerSec: (bytesPerSec: number) => void) => () => void;
+};
+
 const copyFileExWindows = async (
   src: string,
   dest: string,
   progressCallback: (progress: number) => void,
+  transferControl?: TransferThrottleControl,
 ): Promise<boolean> => {
   if (process.platform !== 'win32') {
     return false;
@@ -108,8 +114,12 @@ $ProgressPreference = 'SilentlyContinue'
 try {
   Add-Type -TypeDefinition @"
 using System;
-using System.Runtime.InteropServices;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+
 public static class WcrWinCopy {
   public delegate int CopyProgressRoutine(
     long TotalFileSize, long TotalBytesTransferred,
@@ -123,24 +133,113 @@ public static class WcrWinCopy {
     CopyProgressRoutine lpProgressRoutine, IntPtr lpData,
     ref bool pbCancel, uint dwCopyFlags);
 
-  public static void Copy(string src, string dst) {
+  [DllImport("ntdll.dll")]
+  private static extern int NtSetInformationProcess(
+    IntPtr hProcess, int processInformationClass,
+    ref int processInformation, int processInformationLength);
+
+  private static void SetLowPriority() {
+    try {
+      Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
+      int ioPrio = 1; // IoPriorityLow
+      NtSetInformationProcess(Process.GetCurrentProcess().Handle, 33, ref ioPrio, sizeof(int));
+    } catch {}
+  }
+
+  public static void Copy(string src, string dst, long initialRateBps) {
+    SetLowPriority();
     bool cancel = false;
     int lastPct = -1;
+    long targetBps = initialRateBps > 0 ? initialRateBps : 0;
+    var rateChanged = new ManualResetEventSlim(false);
+    var cts = new CancellationTokenSource();
+
+    Task.Run(() => {
+      try {
+        string line;
+        while (!cts.IsCancellationRequested && (line = Console.In.ReadLine()) != null) {
+          if (line.StartsWith("RATE:")) {
+            long parsed;
+            if (long.TryParse(line.Substring(5), out parsed)) {
+              Interlocked.Exchange(ref targetBps, parsed > 0 ? parsed : 0);
+              rateChanged.Set();
+            }
+          }
+        }
+      } catch {}
+    });
+
+    var sw = Stopwatch.StartNew();
+    long windowStartTicks = 0;
+    long windowStartBytes = 0;
+
     CopyProgressRoutine cb = (total, transferred, ss, st, sn, reason, hs, hd, data) => {
       int pct = total > 0 ? (int)Math.Min(100, (transferred * 100L) / total) : 100;
       if (pct != lastPct) {
         Console.WriteLine("PCT:" + pct);
         lastPct = pct;
       }
+
+      long rate = Interlocked.Read(ref targetBps);
+      if (rate <= 0) {
+        windowStartTicks = 0;
+        windowStartBytes = transferred;
+        return 0;
+      }
+
+      long nowTicks = sw.ElapsedTicks;
+      if (windowStartTicks == 0) {
+        windowStartTicks = nowTicks;
+        windowStartBytes = transferred;
+        return 0;
+      }
+
+      long deltaBytes = transferred - windowStartBytes;
+      double expectedSec = deltaBytes > 0 ? (double)deltaBytes / rate : 0.0;
+      double actualSec = (double)(nowTicks - windowStartTicks) / Stopwatch.Frequency;
+      double sleepSec = expectedSec - actualSec;
+
+      while (sleepSec > 0.002) {
+        int sliceMs = (int)Math.Min(250, Math.Ceiling(sleepSec * 1000.0));
+        rateChanged.Reset();
+        rate = Interlocked.Read(ref targetBps);
+        if (rate <= 0) {
+          windowStartTicks = 0;
+          windowStartBytes = transferred;
+          return 0;
+        }
+        if (rateChanged.Wait(sliceMs)) {
+          windowStartTicks = sw.ElapsedTicks;
+          windowStartBytes = transferred;
+          return 0;
+        }
+        nowTicks = sw.ElapsedTicks;
+        actualSec = (double)(nowTicks - windowStartTicks) / Stopwatch.Frequency;
+        expectedSec = deltaBytes > 0 ? (double)deltaBytes / rate : 0.0;
+        sleepSec = expectedSec - actualSec;
+      }
+
+      if (actualSec > expectedSec + 0.5) {
+        windowStartTicks = sw.ElapsedTicks;
+        windowStartBytes = transferred;
+      }
+
       return 0;
     };
+
     Console.WriteLine("COPY_START");
-    if (!CopyFileEx(src, dst, cb, IntPtr.Zero, ref cancel, 0)) {
-      int err = Marshal.GetLastWin32Error();
+    try {
+      if (!CopyFileEx(src, dst, cb, IntPtr.Zero, ref cancel, 0)) {
+        int err = Marshal.GetLastWin32Error();
+        GC.KeepAlive(cb);
+        throw new Win32Exception(err);
+      }
       GC.KeepAlive(cb);
-      throw new Win32Exception(err);
+    } finally {
+      cts.Cancel();
+      rateChanged.Set();
+      rateChanged.Dispose();
     }
-    GC.KeepAlive(cb);
     if (lastPct < 100) {
       Console.WriteLine("PCT:100");
     }
@@ -152,7 +251,9 @@ public static class WcrWinCopy {
   exit 2
 }
 try {
-  [WcrWinCopy]::Copy($env:WCR_COPY_SRC, $env:WCR_COPY_DST)
+  [long]$initRate = 0
+  [void][long]::TryParse($env:WCR_COPY_RATE_BPS, [ref]$initRate)
+  [WcrWinCopy]::Copy($env:WCR_COPY_SRC, $env:WCR_COPY_DST, $initRate)
 } catch {
   [Console]::Error.WriteLine($_.Exception.Message)
   exit 3
@@ -160,6 +261,10 @@ try {
 `;
 
   const encoded = Buffer.from(ps, 'utf16le').toString('base64');
+  const initialBps = Math.max(
+    0,
+    Math.floor(transferControl?.initialMaxBytesPerSec ?? 0),
+  );
 
   return new Promise<boolean>((resolve, reject) => {
     const child = spawn(
@@ -174,8 +279,14 @@ try {
         encoded,
       ],
       {
-        env: { ...process.env, WCR_COPY_SRC: src, WCR_COPY_DST: dest },
+        env: {
+          ...process.env,
+          WCR_COPY_SRC: src,
+          WCR_COPY_DST: dest,
+          WCR_COPY_RATE_BPS: String(initialBps),
+        },
         windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
       },
     );
 
@@ -183,7 +294,29 @@ try {
     let stdoutBuf = '';
     let stderrBuf = '';
 
-    child.stdout.on('data', (chunk: Buffer) => {
+    child.stdin?.on('error', () => {
+      // Ignore write errors if the helper exits mid-update.
+    });
+
+    const unregister = transferControl?.register?.((bps) => {
+      if (child.stdin && !child.stdin.destroyed && child.stdin.writable) {
+        const clamped = Math.max(0, Math.floor(bps));
+        child.stdin.write(`RATE:${clamped}\n`);
+      }
+    });
+
+    const cleanup = () => {
+      unregister?.();
+      try {
+        if (child.stdin && !child.stdin.destroyed) {
+          child.stdin.end();
+        }
+      } catch {
+        // Ignore close errors.
+      }
+    };
+
+    child.stdout?.on('data', (chunk: Buffer) => {
       stdoutBuf += chunk.toString('utf8');
       const lines = stdoutBuf.split(/\r?\n/);
       stdoutBuf = lines.pop() || '';
@@ -199,16 +332,18 @@ try {
       }
     });
 
-    child.stderr.on('data', (chunk: Buffer) => {
+    child.stderr?.on('data', (chunk: Buffer) => {
       stderrBuf += chunk.toString('utf8');
     });
 
     child.on('error', () => {
+      cleanup();
       // Spawn error: fall back cleanly to chunked copy.
       resolve(false);
     });
 
     child.on('close', (code) => {
+      cleanup();
       if (code === 0) {
         if (stdoutBuf.startsWith('PCT:')) {
           const pct = Number(stdoutBuf.slice(4));
@@ -245,17 +380,30 @@ const copyFileChunked = async (
   totalBytes: number,
   rateMbps = -1,
   progressCallback: (progress: number) => void = () => {},
+  transferControl?: TransferThrottleControl,
 ): Promise<void> => {
-  const rateBytesPerSec = rateMbps > 0 ? rateMbps * 1024 * 1024 : 0;
-  // Use 4 MB chunks when unlimited for high SMB2 multi-credit throughput, or
+  const configuredBps = rateMbps > 0 ? rateMbps * 1024 * 1024 : 0;
+  let dynamicMaxBps = Math.max(0, transferControl?.initialMaxBytesPerSec ?? 0);
+  const unregister = transferControl?.register?.((bps) => {
+    dynamicMaxBps = Math.max(0, bps);
+  });
+
+  const initialEffectiveBps =
+    configuredBps > 0 && dynamicMaxBps > 0
+      ? Math.min(configuredBps, dynamicMaxBps)
+      : configuredBps || dynamicMaxBps;
+
+  // Use 4 MB chunks when unlimited, 1 MB when dynamically controllable, or
   // smaller chunks when throttled so pacing stays smooth.
-  const chunkSize =
-    rateBytesPerSec > 0
-      ? Math.min(
-          4 * 1024 * 1024,
-          Math.max(256 * 1024, Math.floor(rateBytesPerSec / 4)),
-        )
-      : 4 * 1024 * 1024;
+  let chunkSize = 4 * 1024 * 1024;
+  if (initialEffectiveBps > 0) {
+    chunkSize = Math.min(
+      4 * 1024 * 1024,
+      Math.max(256 * 1024, Math.floor(initialEffectiveBps / 4)),
+    );
+  } else if (transferControl) {
+    chunkSize = 1024 * 1024;
+  }
 
   const readHandle = await fs.promises.open(src, 'r');
   const writeHandle = await fs.promises.open(dest, 'w');
@@ -300,8 +448,13 @@ const copyFileChunked = async (
         lastReportedPct = pct;
       }
 
-      if (rateBytesPerSec > 0) {
-        const expectedMs = (bytesToWrite / rateBytesPerSec) * 1000;
+      const activeBps =
+        configuredBps > 0 && dynamicMaxBps > 0
+          ? Math.min(configuredBps, dynamicMaxBps)
+          : configuredBps || dynamicMaxBps;
+
+      if (activeBps > 0) {
+        const expectedMs = (bytesToWrite / activeBps) * 1000;
         const elapsedMs = Date.now() - chunkStart;
         if (expectedMs > elapsedMs) {
           await new Promise((resolve) =>
@@ -320,6 +473,7 @@ const copyFileChunked = async (
       progressCallback(100);
     }
   } finally {
+    unregister?.();
     await readHandle.close();
     await writeHandle.close();
   }
@@ -335,10 +489,11 @@ export const copyFileWithProgress = async (
   dest: string,
   rateMbps = -1,
   progressCallback?: (progress: number) => void,
+  transferControl?: TransferThrottleControl,
 ): Promise<void> => {
   await fs.promises.mkdir(path.dirname(dest), { recursive: true });
 
-  if (rateMbps <= 0 && !progressCallback) {
+  if (rateMbps <= 0 && !progressCallback && !transferControl) {
     await fs.promises.copyFile(src, dest);
     return;
   }
@@ -347,21 +502,21 @@ export const copyFileWithProgress = async (
   const totalBytes = stats.size;
   const cb = progressCallback ?? (() => {});
 
-  // For >=16 MB unlimited transfers on Windows, use kernel32!CopyFileEx so
-  // SMB2 multi-credit pipelining matches Windows File Explorer speed while
-  // still reporting live percentage progress.
+  // For >=16 MB transfers without a static rate limit on Windows, use
+  // kernel32!CopyFileEx (low CPU/disk I/O priority + dynamic combat pacing)
+  // so SMB2 multi-credit pipelining matches Windows File Explorer speed.
   if (
     rateMbps <= 0 &&
     process.platform === 'win32' &&
     totalBytes >= 16 * 1024 * 1024
   ) {
-    const usedNative = await copyFileExWindows(src, dest, cb);
+    const usedNative = await copyFileExWindows(src, dest, cb, transferControl);
     if (usedNative) {
       return;
     }
   }
 
-  await copyFileChunked(src, dest, totalBytes, rateMbps, cb);
+  await copyFileChunked(src, dest, totalBytes, rateMbps, cb, transferControl);
 };
 
 /**
@@ -393,8 +548,10 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private limit = 0;
   private pollTimer: NodeJS.Timeout | null = null;
   private pollIntervalMs = 0;
+  private combatRateLimitMbps = 5;
   private nextPollAt: number | undefined;
   private recordingActive = false;
+  private activeTransfers = new Set<(bytesPerSec: number) => void>();
   private lastRefreshAt = 0;
   private retryTimer: NodeJS.Timeout | null = null;
   private resumeTimer: NodeJS.Timeout | null = null;
@@ -455,11 +612,36 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     return this.enabled && this.authenticated && this.authorized;
   }
 
+  private getEffectiveCombatBytesPerSec(): number {
+    if (!this.recordingActive || this.combatRateLimitMbps <= 0) {
+      return 0;
+    }
+    return this.combatRateLimitMbps * 1024 * 1024;
+  }
+
+  private notifyActiveTransfersRate(): void {
+    const bps = this.getEffectiveCombatBytesPerSec();
+    this.activeTransfers.forEach((setter) => setter(bps));
+  }
+
+  private createTransferThrottleControl(): TransferThrottleControl {
+    return {
+      initialMaxBytesPerSec: this.getEffectiveCombatBytesPerSec(),
+      register: (setter) => {
+        this.activeTransfers.add(setter);
+        return () => {
+          this.activeTransfers.delete(setter);
+        };
+      },
+    };
+  }
+
   public setRecordingActive(active: boolean): void {
     if (this.recordingActive === active) {
       return;
     }
     this.recordingActive = active;
+    this.notifyActiveTransfersRate();
 
     if (active) {
       if (this.pollTimer) {
@@ -583,7 +765,12 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     this.enabled = cfg.cloudStorage && cfg.cloudProvider === 'smb';
     this.remotePath = cfg.smbRemotePath.trim();
     this.clientId = cfg.remoteClientId;
+    this.combatRateLimitMbps =
+      typeof cfg.remoteCombatRateLimitMbps === 'number'
+        ? Math.max(0, cfg.remoteCombatRateLimitMbps)
+        : 5;
     this.limit = 0;
+    this.notifyActiveTransfersRate();
     getSharedViewCache().resetLoadedState();
 
     if (!this.enabled) {
@@ -1716,7 +1903,13 @@ foreach ($subName in $subDirs) {
     console.info('[SmbRemoteClient] Uploading', file, 'to', finalMp4Path);
 
     try {
-      await copyFileWithProgress(file, partMp4Path, rate, progressCallback);
+      await copyFileWithProgress(
+        file,
+        partMp4Path,
+        rate,
+        progressCallback,
+        this.createTransferThrottleControl(),
+      );
       await fs.promises.rename(partMp4Path, finalMp4Path);
     } catch (err) {
       await fs.promises.unlink(partMp4Path).catch(() => {});
@@ -1762,7 +1955,13 @@ foreach ($subName in $subDirs) {
     const partDest = `${destFile}.${Date.now()}.part`;
 
     try {
-      await copyFileWithProgress(actualSource, partDest, -1, progressCallback);
+      await copyFileWithProgress(
+        actualSource,
+        partDest,
+        -1,
+        progressCallback,
+        this.createTransferThrottleControl(),
+      );
       await fs.promises.rename(partDest, destFile);
     } catch (err) {
       await fs.promises.unlink(partDest).catch(() => {});
@@ -1792,7 +1991,13 @@ foreach ($subName in $subDirs) {
     // Stream immediately from SMB while caching locally in the background.
     viewCache
       .ensureCached(cacheKey, async (partPath) => {
-        await copyFileWithProgress(video.videoSource, partPath, -1);
+        await copyFileWithProgress(
+          video.videoSource,
+          partPath,
+          -1,
+          () => {},
+          this.createTransferThrottleControl(),
+        );
       })
       .then((savedPath) => {
         console.info(

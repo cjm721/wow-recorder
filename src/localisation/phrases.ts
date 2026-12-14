@@ -607,6 +607,8 @@ enum Phrase {
   DaysOldFilterLabel,
   DaysOldFilterPlaceholder,
   DaysOldFilterTooltip,
+  RemoteCombatRateLimitLabel,
+  RemoteCombatRateLimitDescription,
 }
 
 enum Language {

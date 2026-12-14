@@ -610,6 +610,8 @@ const GERMAN: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Max. Alter (Tage)',
   [Phrase.DaysOldFilterPlaceholder]: 'Alle',
   [Phrase.DaysOldFilterTooltip]: 'Alle Ansichten und Aufnahme-Tabs auf Aufnahmen der letzten N Tage beschränken (leer oder 0 = kein Limit).',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Kampf-Limit (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'SMB-Uploads, Downloads und View-Cache während Kampf/Aufnahme auf diese Geschwindigkeit (MB/s) drosseln (0 = unbegrenzt).',
 };
 
 export default GERMAN;

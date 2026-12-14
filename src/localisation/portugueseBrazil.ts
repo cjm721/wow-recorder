@@ -609,6 +609,8 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Dias máximos',
   [Phrase.DaysOldFilterPlaceholder]: 'Todos',
   [Phrase.DaysOldFilterTooltip]: 'Limita todas as visualizações e abas às gravações dos últimos N dias (vazio ou 0 = sem limite).',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Velocidade em combate (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Limita envios, downloads e cache SMB para esta velocidade (MB/s) durante combate/gravação (0 = sem limite).',
 };
 
 export default PORTUGUESE_BRAZIL;

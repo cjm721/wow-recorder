@@ -610,6 +610,8 @@ const ENGLISH: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Days Old',
   [Phrase.DaysOldFilterPlaceholder]: 'All',
   [Phrase.DaysOldFilterTooltip]: 'Limit all views and Recordings tabs to recordings from the last N days (empty or 0 = no limit).',
+  [Phrase.RemoteCombatRateLimitLabel]: 'In-Combat Speed (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Throttle SMB uploads, downloads, and view caching to this speed (MB/s) while recording/in combat to avoid latency spikes (0 = no limit).',
 };
 
 export default ENGLISH;

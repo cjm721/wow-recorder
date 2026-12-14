@@ -90,6 +90,9 @@ const CloudSettings = (props: IProps) => {
   const [innerPollSec, setInnerPollSec] = useState<string>(
     String(config.remotePollIntervalSec),
   );
+  const [innerCombatRateLimit, setInnerCombatRateLimit] = useState<string>(
+    String(config.remoteCombatRateLimitMbps ?? 5),
+  );
   const [innerCacheMaxStorage, setInnerCacheMaxStorage] = useState<string>(
     String(config.remoteCacheMaxStorage),
   );
@@ -120,6 +123,7 @@ const CloudSettings = (props: IProps) => {
       cloudUpload: config.cloudUpload,
       smbRemotePath: config.smbRemotePath,
       remotePollIntervalSec: config.remotePollIntervalSec,
+      remoteCombatRateLimitMbps: config.remoteCombatRateLimitMbps,
       remoteCacheEnabled: config.remoteCacheEnabled,
       remoteCachePath: config.remoteCachePath,
       remoteCacheMaxStorage: config.remoteCacheMaxStorage,
@@ -152,6 +156,7 @@ const CloudSettings = (props: IProps) => {
     config.cloudUpload,
     config.smbRemotePath,
     config.remotePollIntervalSec,
+    config.remoteCombatRateLimitMbps,
     config.remoteCacheEnabled,
     config.remoteCachePath,
     config.remoteCacheMaxStorage,
@@ -1124,6 +1129,62 @@ const CloudSettings = (props: IProps) => {
                 setConfig((prev) => ({
                   ...prev,
                   remotePollIntervalSec: clamped,
+                }));
+              }}
+            />
+          </div>
+
+          <div className="flex flex-col w-1/6 min-w-44 max-w-56">
+            <Label
+              htmlFor="remoteCombatRateLimitMbps"
+              className="flex items-center"
+            >
+              {getLocalePhrase(language, Phrase.RemoteCombatRateLimitLabel)}
+              <Tooltip
+                content={getLocalePhrase(
+                  language,
+                  configSchema.remoteCombatRateLimitMbps.description,
+                )}
+                side="top"
+              >
+                <Info size={20} className="inline-flex ml-2" />
+              </Tooltip>
+            </Label>
+            <Input
+              name="remoteCombatRateLimitMbps"
+              type="numeric"
+              value={innerCombatRateLimit}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setInnerCombatRateLimit(raw);
+                const parsed = parseInt(raw.trim(), 10);
+                if (
+                  /^\d+$/.test(raw.trim()) &&
+                  Number.isSafeInteger(parsed) &&
+                  parsed >= 0 &&
+                  parsed <= 1000
+                ) {
+                  setConfigValue('remoteCombatRateLimitMbps', parsed);
+                  setConfig((prev) => ({
+                    ...prev,
+                    remoteCombatRateLimitMbps: parsed,
+                  }));
+                }
+              }}
+              onBlur={() => {
+                const parsed = parseInt(innerCombatRateLimit.trim(), 10);
+                if (!Number.isSafeInteger(parsed) || parsed < 0) {
+                  setInnerCombatRateLimit(
+                    String(config.remoteCombatRateLimitMbps ?? 5),
+                  );
+                  return;
+                }
+                const clamped = Math.min(1000, parsed);
+                setInnerCombatRateLimit(String(clamped));
+                setConfigValue('remoteCombatRateLimitMbps', clamped);
+                setConfig((prev) => ({
+                  ...prev,
+                  remoteCombatRateLimitMbps: clamped,
                 }));
               }}
             />

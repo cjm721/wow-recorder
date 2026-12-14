@@ -13,7 +13,9 @@ import {
 import { VideoCategory } from '../../types/VideoCategory';
 import RemoteCacheManager from '../../storage/RemoteCacheManager';
 import RemoteMetadataCache from '../../storage/RemoteMetadataCache';
-import SmbRemoteClient from '../../storage/SmbRemoteClient';
+import SmbRemoteClient, {
+  copyFileWithProgress,
+} from '../../storage/SmbRemoteClient';
 import { parseVodRequestPath } from '../../main/vodUrlUtils';
 
 const tempDirs: string[] = [];
@@ -192,6 +194,7 @@ describe('SmbRemoteClient', () => {
       cloudGuildName: '',
       smbRemotePath: shareDir,
       remotePollIntervalSec: 0,
+      remoteCombatRateLimitMbps: 5,
       remoteCacheEnabled: true,
       remoteCachePath: cacheDir,
       remoteCacheMaxStorage: 10,
@@ -320,6 +323,7 @@ describe('SmbRemoteClient', () => {
       cloudGuildName: '',
       smbRemotePath: shareDir,
       remotePollIntervalSec: 0,
+      remoteCombatRateLimitMbps: 5,
       remoteCacheEnabled: false,
       remoteCachePath: '',
       remoteCacheMaxStorage: 10,
@@ -413,6 +417,7 @@ describe('SmbRemoteClient', () => {
       cloudGuildName: '',
       smbRemotePath: shareDir,
       remotePollIntervalSec: 30,
+      remoteCombatRateLimitMbps: 5,
       remoteCacheEnabled: false,
       remoteCachePath: '',
       remoteCacheMaxStorage: 10,
@@ -497,6 +502,7 @@ describe('SmbRemoteClient', () => {
       cloudGuildName: '',
       smbRemotePath: shareDir,
       remotePollIntervalSec: 0,
+      remoteCombatRateLimitMbps: 5,
       remoteCacheEnabled: false,
       remoteCachePath: '',
       remoteCacheMaxStorage: 10,
@@ -566,6 +572,74 @@ describe('SmbRemoteClient', () => {
 
     spawnSpy.mockRestore();
     refreshSpy.mockRestore();
+  });
+
+  test('applies combat rate limit dynamically to active transfers and uses low-priority CopyFileEx', async () => {
+    const shareDir = await makeTempDir('wcr-smb-throttle-');
+    mockUserDataDir = await makeTempDir('wcr-userdata-throttle-');
+
+    mockCloudConfig = {
+      cloudProvider: 'smb',
+      cloudStorage: true,
+      cloudUpload: true,
+      cloudAccountName: '',
+      cloudAccountPassword: '',
+      cloudGuildName: '',
+      smbRemotePath: shareDir,
+      remotePollIntervalSec: 0,
+      remoteCombatRateLimitMbps: 5,
+      remoteCacheEnabled: false,
+      remoteCachePath: '',
+      remoteCacheMaxStorage: 10,
+      remoteClientId: 'client05',
+    };
+
+    const client = SmbRemoteClient.getInstance();
+    await client.configure();
+
+    const observedRates: number[] = [];
+    const priv = client as unknown as {
+      createTransferThrottleControl: () => {
+        initialMaxBytesPerSec?: number;
+        register?: (fn: (bps: number) => void) => () => void;
+      };
+    };
+
+    const ctrl = priv.createTransferThrottleControl();
+    expect(ctrl.initialMaxBytesPerSec).toBe(0);
+    const unregister = ctrl.register?.((bps) => observedRates.push(bps));
+
+    client.setRecordingActive(true);
+    expect(observedRates[observedRates.length - 1]).toBe(5 * 1024 * 1024);
+
+    client.setRecordingActive(false);
+    expect(observedRates[observedRates.length - 1]).toBe(0);
+    unregister?.();
+
+    if (process.platform === 'win32') {
+      const workDir = await makeTempDir('wcr-copyex-win-');
+      const srcFile = path.join(workDir, 'sample-16m.bin');
+      const dstFile = path.join(workDir, 'copied-16m.bin');
+      await fs.promises.writeFile(
+        srcFile,
+        Buffer.alloc(16 * 1024 * 1024, 0x42),
+      );
+
+      const pcts: number[] = [];
+      await copyFileWithProgress(
+        srcFile,
+        dstFile,
+        -1,
+        (p) => pcts.push(p),
+        priv.createTransferThrottleControl(),
+      );
+
+      const dstStat = await fs.promises.stat(dstFile);
+      expect(dstStat.size).toBe(16 * 1024 * 1024);
+      expect(pcts[pcts.length - 1]).toBe(100);
+    }
+
+    client.dispose();
   });
 });
 

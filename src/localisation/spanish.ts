@@ -609,6 +609,8 @@ const SPANISH: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Antigüedad (días)',
   [Phrase.DaysOldFilterPlaceholder]: 'Todos',
   [Phrase.DaysOldFilterTooltip]: 'Limitar todas las vistas y pestañas a grabaciones de los últimos N días (vacío o 0 = sin límite).',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Velocidad en combate (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Limitar las cargas, descargas y caché SMB a esta velocidad (MB/s) durante el combate o grabación (0 = sin límite).',
 };
 
 export default SPANISH;
