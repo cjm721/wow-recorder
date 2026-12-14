@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 ### Changed
+- Rebased fork onto upstream Warcraft Recorder tag `7.16.1` (`baseVersion: 7.16.1`).
 ### Added
 ### Fixed
 
