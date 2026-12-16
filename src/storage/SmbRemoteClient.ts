@@ -9,6 +9,7 @@ import { getCloudConfig } from 'utils/configUtils';
 import RemoteStorageProvider from './RemoteStorageProvider';
 import RemoteMetadataCache from './RemoteMetadataCache';
 import { getSharedViewCache } from './RemoteViewCache';
+import SmbLiveUploader from './SmbLiveUploader';
 
 type SmbDiscoveredEntry = {
   remoteKey: string;
@@ -549,6 +550,8 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private pollTimer: NodeJS.Timeout | null = null;
   private pollIntervalMs = 0;
   private combatRateLimitMbps = 5;
+  private liveUploadEnabled = false;
+  private liveUploader = new SmbLiveUploader();
   private nextPollAt: number | undefined;
   private recordingActive = false;
   private activeTransfers = new Set<(bytesPerSec: number) => void>();
@@ -739,6 +742,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     }
 
     this.stopWatching();
+    void this.liveUploader.abortAll();
 
     this.enabled = false;
     this.authenticated = false;
@@ -769,6 +773,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
       typeof cfg.remoteCombatRateLimitMbps === 'number'
         ? Math.max(0, cfg.remoteCombatRateLimitMbps)
         : 5;
+    this.liveUploadEnabled = Boolean(cfg.smbLiveUpload);
     this.limit = 0;
     this.notifyActiveTransfersRate();
     getSharedViewCache().resetLoadedState();
@@ -1871,7 +1876,7 @@ foreach ($subName in $subDirs) {
     return entries;
   }
 
-  private buildUploaderDir(metadata?: Metadata): string {
+  private buildUploaderDir(metadata?: Partial<Metadata>): string {
     const rawName = metadata?.player?._name?.trim();
     const rawRealm = metadata?.player?._realm?.trim();
 
@@ -1882,6 +1887,78 @@ foreach ($subName in $subDirs) {
     const playerName = rawName ? sanitizePathSegment(rawName) : 'player';
     const shortId = sanitizePathSegment(this.clientId || 'default');
     return `${playerName}-${shortId}`;
+  }
+
+  public isLiveUploadEnabled(): boolean {
+    return (
+      this.enabled &&
+      this.authenticated &&
+      this.authorized &&
+      this.write &&
+      this.liveUploadEnabled
+    );
+  }
+
+  public async startLiveUpload(
+    sourcePath: string,
+    metadata?: Partial<Metadata>,
+    rate = -1,
+  ): Promise<boolean> {
+    if (!this.isLiveUploadEnabled() || !(await this.ready())) {
+      return false;
+    }
+
+    const uploaderDir = this.buildUploaderDir(metadata);
+    const targetDir = path.join(this.remotePath, uploaderDir);
+    console.info(
+      '[SmbRemoteClient] Starting live SMB upload:',
+      sourcePath,
+      '-> dir:',
+      targetDir,
+    );
+
+    return this.liveUploader.startSession({
+      sourcePath,
+      targetDir,
+      rateLimitMbps: rate,
+      transferControl: this.createTransferThrottleControl(),
+    });
+  }
+
+  public async finalizeLiveUpload(
+    sourcePath: string,
+    finalBaseName: string,
+    rate = -1,
+    progressCallback: (progress: number) => void = () => {},
+    metadata?: Metadata,
+  ): Promise<boolean> {
+    if (!(await this.ready()) || !this.write) {
+      await this.liveUploader.abortSession(sourcePath);
+      return false;
+    }
+
+    const ok = await this.liveUploader.finalizeSession({
+      sourcePath,
+      finalBaseName,
+      rateLimitMbps: rate,
+      progressCallback,
+      metadata,
+    });
+
+    if (!ok) {
+      return false;
+    }
+
+    await this.refreshVideos();
+    return true;
+  }
+
+  public async abortLiveUpload(sourcePath?: string): Promise<void> {
+    if (sourcePath) {
+      await this.liveUploader.abortSession(sourcePath);
+      return;
+    }
+    await this.liveUploader.abortAll();
   }
 
   public async putFile(

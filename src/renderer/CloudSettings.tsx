@@ -124,6 +124,7 @@ const CloudSettings = (props: IProps) => {
       smbRemotePath: config.smbRemotePath,
       remotePollIntervalSec: config.remotePollIntervalSec,
       remoteCombatRateLimitMbps: config.remoteCombatRateLimitMbps,
+      smbLiveUpload: config.smbLiveUpload,
       remoteCacheEnabled: config.remoteCacheEnabled,
       remoteCachePath: config.remoteCachePath,
       remoteCacheMaxStorage: config.remoteCacheMaxStorage,
@@ -157,6 +158,7 @@ const CloudSettings = (props: IProps) => {
     config.smbRemotePath,
     config.remotePollIntervalSec,
     config.remoteCombatRateLimitMbps,
+    config.smbLiveUpload,
     config.remoteCacheEnabled,
     config.remoteCachePath,
     config.remoteCacheMaxStorage,
@@ -1189,6 +1191,32 @@ const CloudSettings = (props: IProps) => {
               }}
             />
           </div>
+
+          {config.cloudUpload && (
+            <div className="flex flex-col min-w-44">
+              <Label htmlFor="smbLiveUpload" className="flex items-center">
+                {getLocalePhrase(language, Phrase.SmbLiveUploadLabel)}
+                <Tooltip
+                  content={getLocalePhrase(
+                    language,
+                    configSchema.smbLiveUpload.description,
+                  )}
+                  side="top"
+                >
+                  <Info size={20} className="inline-flex ml-2" />
+                </Tooltip>
+              </Label>
+              <div className="flex h-10 items-center">
+                {getSwitch('smbLiveUpload', (checked) => {
+                  setConfigValue('smbLiveUpload', checked);
+                  setConfig((prev) => ({
+                    ...prev,
+                    smbLiveUpload: checked,
+                  }));
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );

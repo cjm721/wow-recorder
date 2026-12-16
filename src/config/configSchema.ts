@@ -76,6 +76,7 @@ export type ConfigurationSchema = {
   smbRemotePath: string;
   remotePollIntervalSec: number;
   remoteCombatRateLimitMbps: number;
+  smbLiveUpload: boolean;
   remoteCacheEnabled: boolean;
   remoteCachePath: string;
   remoteCacheMaxStorage: number;
@@ -501,6 +502,11 @@ export const configSchema = {
     default: 5,
     minimum: 0,
     maximum: 1000,
+  },
+  smbLiveUpload: {
+    description: Phrase.SmbLiveUploadDescription,
+    type: 'boolean',
+    default: false,
   },
   remoteCacheEnabled: {
     description: Phrase.RemoteCacheEnabledDescription,

@@ -59,6 +59,36 @@ interface RemoteStorageProvider extends StorageClient {
    * periodic background polling can pause during active gameplay.
    */
   setRecordingActive?(active: boolean): void;
+
+  /**
+   * Whether this provider supports and is configured for live upload during combat.
+   */
+  isLiveUploadEnabled?(): boolean;
+
+  /**
+   * Start streaming a growing recording file to remote storage during combat.
+   */
+  startLiveUpload?(
+    sourcePath: string,
+    metadata?: Partial<Metadata>,
+    rate?: number,
+  ): Promise<boolean>;
+
+  /**
+   * Flush trailing bytes and commit a live upload once recording completes.
+   */
+  finalizeLiveUpload?(
+    sourcePath: string,
+    finalBaseName: string,
+    rate?: number,
+    progressCallback?: (progress: number) => void,
+    metadata?: Metadata,
+  ): Promise<boolean>;
+
+  /**
+   * Cancel an in-flight live upload and clean up any temporary remote file.
+   */
+  abortLiveUpload?(sourcePath?: string): Promise<void>;
 }
 
 export default RemoteStorageProvider;

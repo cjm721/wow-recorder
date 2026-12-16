@@ -1,5 +1,10 @@
 import { clipboard, ipcMain } from 'electron';
-import { CloudProvider, RendererVideo, UploadQueueItem } from 'main/types';
+import {
+  CloudProvider,
+  Metadata,
+  RendererVideo,
+  UploadQueueItem,
+} from 'main/types';
 import VideoProcessQueue from 'main/VideoProcessQueue';
 import { getCloudConfig } from 'utils/configUtils';
 import CloudClient from './CloudClient';
@@ -55,6 +60,44 @@ export default class RemoteStorageManager {
   public setRecordingActive(active: boolean): void {
     this.recordingActive = active;
     this.activeClient.setRecordingActive?.(active);
+  }
+
+  public isLiveUploadEnabled(): boolean {
+    return this.activeClient.isLiveUploadEnabled?.() ?? false;
+  }
+
+  public async startLiveUpload(
+    sourcePath: string,
+    metadata?: Partial<Metadata>,
+    rate = -1,
+  ): Promise<boolean> {
+    if (!this.activeClient.startLiveUpload) {
+      return false;
+    }
+    return this.activeClient.startLiveUpload(sourcePath, metadata, rate);
+  }
+
+  public async finalizeLiveUpload(
+    sourcePath: string,
+    finalBaseName: string,
+    rate = -1,
+    progressCallback?: (progress: number) => void,
+    metadata?: Metadata,
+  ): Promise<boolean> {
+    if (!this.activeClient.finalizeLiveUpload) {
+      return false;
+    }
+    return this.activeClient.finalizeLiveUpload(
+      sourcePath,
+      finalBaseName,
+      rate,
+      progressCallback,
+      metadata,
+    );
+  }
+
+  public async abortLiveUpload(sourcePath?: string): Promise<void> {
+    await this.activeClient.abortLiveUpload?.(sourcePath);
   }
 
   public reconfigure(): Promise<void> {

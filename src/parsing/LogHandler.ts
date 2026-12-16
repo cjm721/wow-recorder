@@ -6,6 +6,7 @@ import { instanceDifficulty } from '../main/constants';
 import Recorder from '../main/Recorder';
 import {
   Flavour,
+  Metadata,
   PlayerDeathType,
   SoundAlerts,
   VideoQueueItem,
@@ -22,7 +23,8 @@ import {
 } from './logutils';
 import LogLine from './LogLine';
 import { VideoCategory } from '../types/VideoCategory';
-import { allowRecordCategory } from '../utils/configUtils';
+import { allowRecordCategory, shouldUpload } from '../utils/configUtils';
+import RemoteStorageManager from 'storage/RemoteStorageManager';
 import { assert } from 'console';
 import Manual from 'activitys/Manual';
 import { playSoundAlert } from 'main/main';
@@ -48,6 +50,14 @@ export default abstract class LogHandler {
   public static activity: Activity | undefined;
 
   public static overrunning = false;
+
+  private static liveUploadWatchTimer?: NodeJS.Timeout;
+
+  private static liveUploadSource: string | null = null;
+
+  private static liveUploadCheckInFlight = false;
+
+  private static activityTrimmed = false;
 
   public combatLogWatcher: CombatLogWatcher;
 
@@ -320,14 +330,123 @@ export default abstract class LogHandler {
 
     try {
       LogHandler.activity = activity;
+      LogHandler.activityTrimmed = false;
+      LogHandler.liveUploadSource = null;
       await Recorder.getInstance().startRecording(offset);
+      LogHandler.startLiveUploadWatch(activity);
       LogHandler.stateChangeCallback();
     } catch (error) {
       console.error('[LogHandler] Error starting activity', String(error));
+      LogHandler.stopLiveUploadWatch();
       LogHandler.activity = undefined;
     }
 
     return LogHandler.activity;
+  }
+
+  private static stopLiveUploadWatch() {
+    if (LogHandler.liveUploadWatchTimer) {
+      clearInterval(LogHandler.liveUploadWatchTimer);
+      LogHandler.liveUploadWatchTimer = undefined;
+    }
+    LogHandler.liveUploadCheckInFlight = false;
+  }
+
+  private static buildPreflightMetadata(
+    activity: Activity,
+    player: Combatant,
+  ): Metadata {
+    const metadata: Metadata = {
+      category: activity.category,
+      flavour: activity.flavour,
+      duration: 0,
+      overrun: activity.overrun,
+      result: false,
+      player: player.getRaw(),
+    };
+
+    if (activity instanceof RaidEncounter) {
+      metadata.encounterID = activity.encounterID;
+      metadata.difficultyID = activity.difficultyID;
+      metadata.difficulty =
+        instanceDifficulty[activity.difficultyID]?.difficulty;
+    }
+
+    const challengeLevel = (activity as { level?: number }).level;
+    if (typeof challengeLevel === 'number') {
+      metadata.keystoneLevel = challengeLevel;
+    }
+
+    return metadata;
+  }
+
+  private static startLiveUploadWatch(activity: Activity) {
+    LogHandler.stopLiveUploadWatch();
+
+    const remoteManager = RemoteStorageManager.getInstance();
+    if (!remoteManager.isLiveUploadEnabled()) {
+      return;
+    }
+
+    LogHandler.liveUploadWatchTimer = setInterval(() => {
+      if (LogHandler.liveUploadCheckInFlight) {
+        return;
+      }
+
+      if (LogHandler.activity !== activity) {
+        LogHandler.stopLiveUploadWatch();
+        return;
+      }
+
+      const cfg = ConfigService.getInstance();
+      const elapsedSec = (Date.now() - activity.startDate.getTime()) / 1000;
+      const minWaitSec =
+        activity.category === VideoCategory.Raids
+          ? Math.max(0, cfg.get<number>('minEncounterDuration'))
+          : 2;
+
+      if (elapsedSec < minWaitSec) {
+        return;
+      }
+
+      const sourcePath = Recorder.getInstance().getCurrentFile();
+      if (!sourcePath || !activity.playerGUID) {
+        return;
+      }
+
+      const player = activity.getCombatant(activity.playerGUID);
+      if (!player) {
+        return;
+      }
+
+      const preflightMeta = LogHandler.buildPreflightMetadata(activity, player);
+      if (!shouldUpload(cfg, preflightMeta)) {
+        LogHandler.stopLiveUploadWatch();
+        return;
+      }
+
+      const rateLimit = cfg.get<boolean>('cloudUploadRateLimit')
+        ? cfg.get<number>('cloudUploadRateLimitMbps')
+        : -1;
+
+      LogHandler.liveUploadCheckInFlight = true;
+      LogHandler.stopLiveUploadWatch();
+
+      void remoteManager
+        .startLiveUpload(sourcePath, preflightMeta, rateLimit)
+        .then((started) => {
+          if (started) {
+            LogHandler.liveUploadSource = sourcePath;
+          }
+          return started;
+        })
+        .catch((err) => {
+          console.warn(
+            '[LogHandler] Failed to start live SMB upload:',
+            String(err),
+          );
+        });
+    }, 1000);
   }
 
   /**
@@ -348,6 +467,11 @@ export default abstract class LogHandler {
     // await for the overrun, and we might do weird things if the player
     // immediately starts a new activity while we're awaiting. See issue 291.
     const lastActivity = LogHandler.activity;
+    const liveSource = LogHandler.liveUploadSource;
+    const activityTrimmed = LogHandler.activityTrimmed;
+    LogHandler.stopLiveUploadWatch();
+    LogHandler.liveUploadSource = null;
+    LogHandler.activityTrimmed = false;
     LogHandler.overrunning = true;
     LogHandler.activity = undefined;
 
@@ -376,12 +500,20 @@ export default abstract class LogHandler {
       recorder.startBuffer(); // No assignment, we don't care about when it's done.
     }
 
+    const abortLive = () => {
+      const target = liveSource || LogHandler.liveUploadSource;
+      if (target) {
+        void RemoteStorageManager.getInstance().abortLiveUpload(target);
+      }
+    };
+
     try {
       // Now await the stop so we get the file from the recorder. Clear it
       // when we do to prevent it being reused.
       await stopPromise;
       videoFile = recorder.getAndClearLastFile();
     } catch (error) {
+      abortLive();
       console.error(
         '[LogHandler] Failed to stop recording, discarding video',
         error,
@@ -395,6 +527,7 @@ export default abstract class LogHandler {
     }
 
     if (!videoFile) {
+      abortLive();
       console.error('[LogHandler] No video file available');
 
       const report =
@@ -414,6 +547,7 @@ export default abstract class LogHandler {
         const notLongEnough = duration < minDuration;
 
         if (notLongEnough) {
+          abortLive();
           console.info('[LogHandler] Discarding raid encounter, too short');
           return;
         }
@@ -426,6 +560,16 @@ export default abstract class LogHandler {
       // This looks redundant as we also pass videoFile but this allows us to
       // share logic with clipping of remote videos where there is no file path.
       const videoName = path.basename(videoFile, path.extname(videoFile));
+      const activeLiveSource = liveSource || LogHandler.liveUploadSource;
+      const liveUploadEligible =
+        !activityTrimmed && activeLiveSource === videoFile;
+
+      if (activeLiveSource && !liveUploadEligible) {
+        void RemoteStorageManager.getInstance().abortLiveUpload(
+          activeLiveSource,
+        );
+      }
+      LogHandler.liveUploadSource = null;
 
       const queueItem: VideoQueueItem = {
         name: videoName,
@@ -435,10 +579,12 @@ export default abstract class LogHandler {
         duration,
         metadata,
         clip: false,
+        liveUploadEligible,
       };
 
       VideoProcessQueue.getInstance().queueVideo(queueItem);
     } catch (error) {
+      abortLive();
       // We've failed to get the Metadata from the activity. Throw away the
       // video and log why. Example of when we hit this is on raid resets
       // where we don't have long enough to get a GUID for the player.
@@ -487,6 +633,9 @@ export default abstract class LogHandler {
     }
 
     console.info('[LogHandler] Force ending activity, timedelta:', timedelta);
+    if (timedelta < 0) {
+      LogHandler.activityTrimmed = true;
+    }
     const endDate = new Date();
     endDate.setTime(endDate.getTime() + timedelta * 1000);
     LogHandler.activity.overrun = 0;
@@ -496,6 +645,13 @@ export default abstract class LogHandler {
   }
 
   public static dropActivity() {
+    LogHandler.stopLiveUploadWatch();
+    LogHandler.activityTrimmed = false;
+    const liveSource = LogHandler.liveUploadSource;
+    LogHandler.liveUploadSource = null;
+    if (liveSource) {
+      void RemoteStorageManager.getInstance().abortLiveUpload(liveSource);
+    }
     LogHandler.overrunning = false;
     LogHandler.activity = undefined;
   }

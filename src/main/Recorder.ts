@@ -1967,6 +1967,13 @@ export default class Recorder extends EventEmitter {
   }
 
   /**
+   * Return the active recording file currently being written by OBS, if any.
+   */
+  public getCurrentFile() {
+    return this.currentFile;
+  }
+
+  /**
    * Get the last recorded file and clear it so it won't be returned again.
    */
   public getAndClearLastFile() {

@@ -337,20 +337,45 @@ const CategoryPage = (props: IProps) => {
     playerHeightRef.current = height;
   };
 
+  /**
+   * Resolve the latest correlated parent group for the active player/drawer,
+   * preferring the current parentLookupMap entry so newly arrived viewpoints
+   * or disk-over-cloud parent swaps are reflected immediately.
+   */
+  const getActiveParentVideo = (
+    selectedRows: ReturnType<typeof table.getSelectedRowModel>['rows'],
+  ): RendererVideo | null => {
+    const selectedRow = selectedRows[0];
+
+    if (selectedRow) {
+      return (
+        parentLookupMap.get(selectedRow.original.uniqueId) ??
+        selectedRow.original
+      );
+    }
+
+    if (selectedVideos.length > 0) {
+      const selectedParent = getVideoParent(
+        selectedVideos[0].uniqueId,
+        parentLookupMap,
+      );
+
+      if (selectedParent) {
+        return selectedParent;
+      }
+    }
+
+    return filteredState[0] ?? null;
+  };
+
   const renderDrawerOpen = (
     appVersion: string | undefined,
     encoder: string | undefined,
   ) => {
     // Only the first row in the selection is relevant for the drawer display.
-    const selectedRows = table.getSelectedRowModel().rows;
-    const selectedRow = selectedRows[0];
-    let activeParentVideo = null;
-
-    if (selectedRow) {
-      activeParentVideo = selectedRow.original;
-    } else if (filteredState.length > 0) {
-      activeParentVideo = filteredState[0];
-    }
+    const activeParentVideo = getActiveParentVideo(
+      table.getSelectedRowModel().rows,
+    );
 
     // Only try to find a chat video if we have a video with cloud storage,
     // a start time and a hash, else we cannot find the chat correlator.
@@ -510,7 +535,9 @@ const CategoryPage = (props: IProps) => {
     const { rows } = table.getSelectedRowModel();
 
     if (rows.length > 0) {
-      const parents = rows.map((r) => r.original);
+      const parents = rows.map(
+        (r) => parentLookupMap.get(r.original.uniqueId) ?? r.original,
+      );
       const children = parents.flatMap((v) => v.multiPov);
       return parents.concat(children);
     }
@@ -538,14 +565,11 @@ const CategoryPage = (props: IProps) => {
     const dedup = (rv: RendererVideo, idx: number, arr: RendererVideo[]) =>
       arr.findIndex((i) => i.videoName === rv.videoName) === idx;
 
-    const selectedRow = selectedRows[0];
+    const activeParent = getActiveParentVideo(selectedRows);
+    const fallbackGroup = activeParent ?? categoryState[0];
 
     const multiPlayerOpts = (
-      selectedRow
-        ? [selectedRow.original, ...selectedRow.original.multiPov]
-        : filteredState[0]
-          ? [filteredState[0], ...filteredState[0].multiPov]
-          : [categoryState[0], ...categoryState[0].multiPov]
+      fallbackGroup ? [fallbackGroup, ...fallbackGroup.multiPov] : []
     )
       .sort(povDiskFirstNameSort)
       .filter(dedup);

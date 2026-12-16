@@ -612,6 +612,8 @@ const KOREAN: Translations = {
   [Phrase.DaysOldFilterTooltip]: '모든 보기와 녹화 탭을 최근 N일 이내 녹화로 제한합니다 (비어 있거나 0 = 제한 없음).',
   [Phrase.RemoteCombatRateLimitLabel]: '전투 중 속도 제한 (MB/s)',
   [Phrase.RemoteCombatRateLimitDescription]: '전투 또는 녹화 중에 지연 현상을 방지하기 위해 SMB 업로드, 다운로드 및 캐시 속도를 제한합니다 (0 = 제한 없음).',
+  [Phrase.SmbLiveUploadLabel]: '전투 중 실시간 업로드',
+  [Phrase.SmbLiveUploadDescription]: '전투가 진행되는 동안 현재 녹화를 백그라운드에서 SMB 공유로 스트리밍하여 전투 종료 시 대부분의 파일이 이미 업로드되도록 합니다. faststart 재먹싱 없이 분할 MP4를 직접 사용합니다.',
 };
 
 export default KOREAN;

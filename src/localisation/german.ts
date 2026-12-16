@@ -612,6 +612,8 @@ const GERMAN: Translations = {
   [Phrase.DaysOldFilterTooltip]: 'Alle Ansichten und Aufnahme-Tabs auf Aufnahmen der letzten N Tage beschränken (leer oder 0 = kein Limit).',
   [Phrase.RemoteCombatRateLimitLabel]: 'Kampf-Limit (MB/s)',
   [Phrase.RemoteCombatRateLimitDescription]: 'SMB-Uploads, Downloads und View-Cache während Kampf/Aufnahme auf diese Geschwindigkeit (MB/s) drosseln (0 = unbegrenzt).',
+  [Phrase.SmbLiveUploadLabel]: 'Live-Upload im Kampf',
+  [Phrase.SmbLiveUploadDescription]: 'Aktive Aufnahme bereits während des Kampfes im Hintergrund auf die SMB-Freigabe streamen, damit am Ende der Großteil hochgeladen ist. Verwendet direkt fragmentiertes MP4 ohne faststart-Remux.',
 };
 
 export default GERMAN;

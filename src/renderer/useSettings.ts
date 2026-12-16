@@ -84,6 +84,8 @@ export const getSettings = (): ConfigurationSchema => {
     cloudUpload: getConfigValue<boolean>('cloudUpload'),
     smbRemotePath: getConfigValue<string>('smbRemotePath'),
     remotePollIntervalSec: getConfigValue<number>('remotePollIntervalSec'),
+    remoteCombatRateLimitMbps: getConfigValue<number>('remoteCombatRateLimitMbps'),
+    smbLiveUpload: getConfigValue<boolean>('smbLiveUpload'),
     remoteCacheEnabled: getConfigValue<boolean>('remoteCacheEnabled'),
     remoteCachePath: getConfigValue<string>('remoteCachePath'),
     remoteCacheMaxStorage: getConfigValue<number>('remoteCacheMaxStorage'),

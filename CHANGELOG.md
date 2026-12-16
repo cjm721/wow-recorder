@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.5] - 2026-12-16
+### Added
+- Added a **Live Upload During Fight** (`smbLiveUpload`) toggle in **Settings → Cloud** to stream active fragmented MP4 recordings into SMB `.part` files while combat is in progress (respecting **In-Combat Speed (MB/s)**) with automatic fallback if interrupted or trimmed.
+
+### Fixed
+- Fixed the player viewpoint selector (`ViewpointSelection`) and multi-POV controls failing to update when a new viewpoint arrives for the currently active video.
+
 ## [1.0.4] - 2026-12-14
 ### Added
 - Added an **In-Combat Speed (MB/s)** setting (`remoteCombatRateLimitMbps`, default `5 MB/s`) in **Settings → Cloud** to dynamically throttle SMB uploads, downloads, and background view caching while recording/in combat and resume full speed once combat ends.

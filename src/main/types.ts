@@ -183,6 +183,7 @@ type VideoQueueItem = {
   duration: number;
   clip: boolean;
   metadata: Metadata;
+  liveUploadEligible?: boolean;
 };
 
 /**
@@ -496,6 +497,7 @@ type CloudConfig = {
   smbRemotePath: string;
   remotePollIntervalSec: number;
   remoteCombatRateLimitMbps: number;
+  smbLiveUpload: boolean;
   remoteCacheEnabled: boolean;
   remoteCachePath: string;
   remoteCacheMaxStorage: number;

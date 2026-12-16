@@ -277,11 +277,59 @@ export default class VideoProcessQueue {
         .ready();
       const upload = readyToUpload && shouldUpload(this.cfg, data.metadata);
 
-      if (upload) {
-        const item: UploadQueueItem = { path: videoPath };
-        this.queueUpload(item);
+      if (!upload) {
+        if (data.liveUploadEligible) {
+          await RemoteStorageManager.getInstance().abortLiveUpload(data.source);
+        }
+      } else {
+        let finalizedLive = false;
+
+        if (data.liveUploadEligible) {
+          const item: UploadQueueItem = { path: videoPath };
+          const rateLimit = this.cfg.get<boolean>('cloudUploadRateLimit')
+            ? this.cfg.get<number>('cloudUploadRateLimitMbps')
+            : -1;
+          let lastProgress = 0;
+
+          const progressCallback = (progress: number) => {
+            if (progress === lastProgress) {
+              return;
+            }
+            send('updateUploadProgress', progress);
+            lastProgress = progress;
+          };
+
+          this.inProgressUploads.push(videoPath);
+          this.startedUploadingVideo(item);
+
+          try {
+            finalizedLive =
+              await RemoteStorageManager.getInstance().finalizeLiveUpload(
+                data.source,
+                path.basename(videoPath),
+                rateLimit,
+                progressCallback,
+                data.metadata,
+              );
+          } finally {
+            this.finishUploadingVideo(item);
+            if (this.inProgressUploads.length === 0) {
+              this.uploadQueueEmpty();
+            }
+          }
+        }
+
+        if (!finalizedLive) {
+          const item: UploadQueueItem = { path: videoPath };
+          this.queueUpload(item);
+        }
       }
     } catch (error) {
+      if (data.liveUploadEligible) {
+        await RemoteStorageManager.getInstance()
+          .abortLiveUpload(data.source)
+          .catch(() => {});
+      }
       console.error(
         '[VideoProcessQueue] Error processing video:',
         String(error),

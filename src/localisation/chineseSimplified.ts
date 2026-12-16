@@ -612,6 +612,8 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.DaysOldFilterTooltip]: '将所有视图和录像标签限制为最近 N 天的录像（留空或 0 表示不限制）。',
   [Phrase.RemoteCombatRateLimitLabel]: '战斗中限速 (MB/s)',
   [Phrase.RemoteCombatRateLimitDescription]: '在战斗或录制期间将 SMB 上传、下载及本地缓存限制为此速度（MB/s，0 = 不限速）。',
+  [Phrase.SmbLiveUploadLabel]: '战斗中实时上传',
+  [Phrase.SmbLiveUploadDescription]: '在战斗进行时于后台实时将当前录制流式上传到 SMB 共享，使战斗结束时大部分文件已完成上传。上传的文件将直接使用分段式 MP4，而不进行 faststart 重封装。',
 };
 
 export default CHINESE_SIMPLIFIED;

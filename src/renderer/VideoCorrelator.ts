@@ -12,13 +12,13 @@ export default class VideoCorrelator {
    * linking them together.
    */
   public static correlate(raw: RendererVideo[]) {
-    raw.forEach((rv) => {
-      rv.multiPov = [];
-    });
+    // Clone entries before linking multiPov so React Compiler and table row
+    // memoization see a new parent reference whenever viewpoints change.
+    const cloned = raw.map((rv) => ({ ...rv, multiPov: [] }));
 
     const correlated: RendererVideo[] = [];
-    const disk = raw.filter((rv) => !rv.cloud);
-    const cloud = raw.filter((rv) => rv.cloud);
+    const disk = cloned.filter((rv) => !rv.cloud);
+    const cloud = cloned.filter((rv) => rv.cloud);
 
     disk.forEach((rv) => VideoCorrelator.correlateVideo(rv, correlated));
     cloud.forEach((rv) => VideoCorrelator.correlateVideo(rv, correlated));

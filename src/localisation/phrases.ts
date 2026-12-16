@@ -609,6 +609,8 @@ enum Phrase {
   DaysOldFilterTooltip,
   RemoteCombatRateLimitLabel,
   RemoteCombatRateLimitDescription,
+  SmbLiveUploadLabel,
+  SmbLiveUploadDescription,
 }
 
 enum Language {
