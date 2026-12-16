@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.6] - 2026-12-16
+### Changed
+- Renamed **In-Combat Speed (MB/s)** to **Speed While Recording (MB/s)** and **Live Upload During Fight** to **Live Upload While Recording** across all locales, and extended live SMB upload support to manual recordings while recording is active.
+
 ## [1.0.5] - 2026-12-16
 ### Added
 - Added a **Live Upload During Fight** (`smbLiveUpload`) toggle in **Settings → Cloud** to stream active fragmented MP4 recordings into SMB `.part` files while combat is in progress (respecting **In-Combat Speed (MB/s)**) with automatic fallback if interrupted or trimmed.

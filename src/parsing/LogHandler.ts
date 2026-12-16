@@ -354,7 +354,7 @@ export default abstract class LogHandler {
 
   private static buildPreflightMetadata(
     activity: Activity,
-    player: Combatant,
+    player?: Combatant,
   ): Metadata {
     const metadata: Metadata = {
       category: activity.category,
@@ -362,7 +362,7 @@ export default abstract class LogHandler {
       duration: 0,
       overrun: activity.overrun,
       result: false,
-      player: player.getRaw(),
+      player: player?.getRaw(),
     };
 
     if (activity instanceof RaidEncounter) {
@@ -410,13 +410,21 @@ export default abstract class LogHandler {
       }
 
       const sourcePath = Recorder.getInstance().getCurrentFile();
-      if (!sourcePath || !activity.playerGUID) {
+      if (!sourcePath) {
         return;
       }
 
-      const player = activity.getCombatant(activity.playerGUID);
-      if (!player) {
-        return;
+      const isManual = activity.category === VideoCategory.Manual;
+      let player: Combatant | undefined;
+
+      if (!isManual) {
+        if (!activity.playerGUID) {
+          return;
+        }
+        player = activity.getCombatant(activity.playerGUID);
+        if (!player) {
+          return;
+        }
       }
 
       const preflightMeta = LogHandler.buildPreflightMetadata(activity, player);

@@ -609,10 +609,10 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Dias máximos',
   [Phrase.DaysOldFilterPlaceholder]: 'Todos',
   [Phrase.DaysOldFilterTooltip]: 'Limita todas as visualizações e abas às gravações dos últimos N dias (vazio ou 0 = sem limite).',
-  [Phrase.RemoteCombatRateLimitLabel]: 'Velocidade em combate (MB/s)',
-  [Phrase.RemoteCombatRateLimitDescription]: 'Limita envios, downloads e cache SMB para esta velocidade (MB/s) durante combate/gravação (0 = sem limite).',
-  [Phrase.SmbLiveUploadLabel]: 'Envio ao vivo durante a luta',
-  [Phrase.SmbLiveUploadDescription]: 'Envia a gravação ativa para o compartilhamento SMB em segundo plano durante o combate para que a maior parte já esteja enviada ao terminar. Usa MP4 fragmentado diretamente sem remux faststart.',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Velocidade ao gravar (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Limita envios, downloads e cache SMB para esta velocidade (MB/s) enquanto a gravação estiver ativa (0 = sem limite).',
+  [Phrase.SmbLiveUploadLabel]: 'Envio ao vivo ao gravar',
+  [Phrase.SmbLiveUploadDescription]: 'Envia a gravação ativa para o compartilhamento SMB em segundo plano enquanto a gravação está ativa para que a maior parte já esteja enviada ao terminar. Usa MP4 fragmentado diretamente sem remux faststart.',
 };
 
 export default PORTUGUESE_BRAZIL;

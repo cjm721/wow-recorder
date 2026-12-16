@@ -609,10 +609,10 @@ const FRENCH: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Âge max (jours)',
   [Phrase.DaysOldFilterPlaceholder]: 'Tous',
   [Phrase.DaysOldFilterTooltip]: 'Limiter toutes les vues et onglets aux enregistrements des N derniers jours (vide ou 0 = aucune limite).',
-  [Phrase.RemoteCombatRateLimitLabel]: 'Vitesse en combat (Mo/s)',
-  [Phrase.RemoteCombatRateLimitDescription]: 'Limiter les transferts et la mise en cache SMB à cette vitesse (Mo/s) pendant le combat/enregistrement (0 = illimité).',
-  [Phrase.SmbLiveUploadLabel]: 'Envoi en direct pendant le combat',
-  [Phrase.SmbLiveUploadDescription]: 'Diffuser l’enregistrement actif vers le partage SMB pendant le combat afin que la majeure partie du fichier soit déjà envoyée à la fin. Utilise le MP4 fragmenté directement sans remux faststart.',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Vitesse pendant l’enregistrement (Mo/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Limiter les transferts et la mise en cache SMB à cette vitesse (Mo/s) pendant l’enregistrement pour éviter les pics de latence (0 = illimité).',
+  [Phrase.SmbLiveUploadLabel]: 'Envoi en direct pendant l’enregistrement',
+  [Phrase.SmbLiveUploadDescription]: 'Diffuser l’enregistrement actif vers le partage SMB pendant qu’il est en cours afin que la majeure partie du fichier soit déjà envoyée à l’arrêt. Utilise le MP4 fragmenté directement sans remux faststart.',
 };
 
 export default FRENCH;

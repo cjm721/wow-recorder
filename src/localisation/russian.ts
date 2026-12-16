@@ -609,10 +609,10 @@ const RUSSIAN: Translations = {
   [Phrase.DaysOldFilterLabel]: 'За сколько дней',
   [Phrase.DaysOldFilterPlaceholder]: 'Все',
   [Phrase.DaysOldFilterTooltip]: 'Ограничить все экраны и вкладки записями за последние N дней (пусто или 0 = без ограничений).',
-  [Phrase.RemoteCombatRateLimitLabel]: 'Лимит в бою (МБ/с)',
-  [Phrase.RemoteCombatRateLimitDescription]: 'Ограничивать скорость загрузки, скачивания и кэширования SMB (МБ/с) во время боя/записи (0 = без ограничений).',
-  [Phrase.SmbLiveUploadLabel]: 'Загрузка в реальном времени',
-  [Phrase.SmbLiveUploadDescription]: 'Отправлять активную запись в SMB-папку в фоне во время боя, чтобы к концу боя большая часть файла уже была загружена. Использует фрагментированный MP4 напрямую без faststart-ремукса.',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Лимит при записи (МБ/с)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Ограничивать скорость загрузки, скачивания и кэширования SMB (МБ/с), пока идёт запись (0 = без ограничений).',
+  [Phrase.SmbLiveUploadLabel]: 'Загрузка во время записи',
+  [Phrase.SmbLiveUploadDescription]: 'Отправлять активную запись в SMB-папку в фоне во время записи, чтобы к её завершению большая часть файла уже была загружена. Использует фрагментированный MP4 напрямую без faststart-ремукса.',
 };
 
 export default RUSSIAN;

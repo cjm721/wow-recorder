@@ -610,10 +610,10 @@ const GERMAN: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Max. Alter (Tage)',
   [Phrase.DaysOldFilterPlaceholder]: 'Alle',
   [Phrase.DaysOldFilterTooltip]: 'Alle Ansichten und Aufnahme-Tabs auf Aufnahmen der letzten N Tage beschränken (leer oder 0 = kein Limit).',
-  [Phrase.RemoteCombatRateLimitLabel]: 'Kampf-Limit (MB/s)',
-  [Phrase.RemoteCombatRateLimitDescription]: 'SMB-Uploads, Downloads und View-Cache während Kampf/Aufnahme auf diese Geschwindigkeit (MB/s) drosseln (0 = unbegrenzt).',
-  [Phrase.SmbLiveUploadLabel]: 'Live-Upload im Kampf',
-  [Phrase.SmbLiveUploadDescription]: 'Aktive Aufnahme bereits während des Kampfes im Hintergrund auf die SMB-Freigabe streamen, damit am Ende der Großteil hochgeladen ist. Verwendet direkt fragmentiertes MP4 ohne faststart-Remux.',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Aufnahme-Limit (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'SMB-Uploads, Downloads und View-Cache während aktiver Aufnahme auf diese Geschwindigkeit (MB/s) drosseln (0 = unbegrenzt).',
+  [Phrase.SmbLiveUploadLabel]: 'Live-Upload bei Aufnahme',
+  [Phrase.SmbLiveUploadDescription]: 'Aktive Aufnahme bereits während der Aufnahme im Hintergrund auf die SMB-Freigabe streamen, damit am Ende der Großteil hochgeladen ist. Verwendet direkt fragmentiertes MP4 ohne faststart-Remux.',
 };
 
 export default GERMAN;

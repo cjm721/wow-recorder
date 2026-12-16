@@ -610,10 +610,10 @@ const ENGLISH: Translations = {
   [Phrase.DaysOldFilterLabel]: 'Days Old',
   [Phrase.DaysOldFilterPlaceholder]: 'All',
   [Phrase.DaysOldFilterTooltip]: 'Limit all views and Recordings tabs to recordings from the last N days (empty or 0 = no limit).',
-  [Phrase.RemoteCombatRateLimitLabel]: 'In-Combat Speed (MB/s)',
-  [Phrase.RemoteCombatRateLimitDescription]: 'Throttle SMB uploads, downloads, and view caching to this speed (MB/s) while recording/in combat to avoid latency spikes (0 = no limit).',
-  [Phrase.SmbLiveUploadLabel]: 'Live Upload During Fight',
-  [Phrase.SmbLiveUploadDescription]: 'Stream the active recording to the SMB share in the background while the fight is in progress so most of the file is already uploaded when combat ends. Uploaded files use fragmented MP4 directly instead of remuxing with faststart.',
+  [Phrase.RemoteCombatRateLimitLabel]: 'Speed While Recording (MB/s)',
+  [Phrase.RemoteCombatRateLimitDescription]: 'Throttle SMB uploads, downloads, and view caching to this speed (MB/s) while recording is active to avoid latency spikes (0 = no limit).',
+  [Phrase.SmbLiveUploadLabel]: 'Live Upload While Recording',
+  [Phrase.SmbLiveUploadDescription]: 'Stream the active recording to the SMB share in the background while recording is active so most of the file is already uploaded when recording stops. Uploaded files use fragmented MP4 directly instead of remuxing with faststart.',
 };
 
 export default ENGLISH;
