@@ -614,6 +614,7 @@ const ENGLISH: Translations = {
   [Phrase.RemoteCombatRateLimitDescription]: 'Throttle SMB uploads, downloads, and view caching to this speed (MB/s) while recording is active to avoid latency spikes (0 = no limit).',
   [Phrase.SmbLiveUploadLabel]: 'Live Upload While Recording',
   [Phrase.SmbLiveUploadDescription]: 'Stream the active recording to the SMB share in the background while recording is active so most of the file is already uploaded when recording stops. Uploaded files use fragmented MP4 directly instead of remuxing with faststart.',
+  [Phrase.Live]: 'Live',
 };
 
 export default ENGLISH;

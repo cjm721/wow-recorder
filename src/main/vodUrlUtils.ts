@@ -1,3 +1,41 @@
+import fs from 'fs';
+import path from 'path';
+
+export type MovedVodRedirect = {
+  mp4Path?: string;
+  m3u8Path?: string;
+  createdAt?: number;
+};
+
+/**
+ * Look up a `.moved.json` marker written when a staged `LIVE/` stream moved
+ * to its finalized character folder, so active viewers don't fail mid-stream.
+ */
+export const resolveMovedVodTarget = async (
+  requestedPath: string,
+): Promise<string | null> => {
+  const ext = path.extname(requestedPath);
+  const lowerExt = ext.toLowerCase();
+  if (lowerExt !== '.mp4' && lowerExt !== '.m3u8') {
+    return null;
+  }
+
+  const stem = path.basename(requestedPath, ext);
+  const redirectPath = path.join(
+    path.dirname(requestedPath),
+    `${stem}.moved.json`,
+  );
+
+  try {
+    const raw = await fs.promises.readFile(redirectPath, 'utf-8');
+    const parsed = JSON.parse(raw) as MovedVodRedirect;
+    const target = lowerExt === '.m3u8' ? parsed.m3u8Path : parsed.mp4Path;
+    return target && path.isAbsolute(target) ? target : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Extract the filesystem path from a `vod://wcr/...` request URL, supporting
  * both query-encoded paths (`vod://wcr/?path=...`) and legacy path URLs, while
@@ -30,4 +68,49 @@ export const parseVodRequestPath = (rawUrl: string): string => {
   }
 
   return decoded;
+};
+
+/**
+ * Rewrite relative `.mp4` URIs inside an `.m3u8` HLS playlist into absolute
+ * `vod://wcr/?path=...` URLs so `hls.js` resolves byte-range fetches cleanly
+ * regardless of local or UNC SMB directory prefixes.
+ */
+export const rewriteHlsManifestForVod = (
+  manifestText: string,
+  manifestPath: string,
+): string => {
+  const baseDir = path.dirname(manifestPath);
+
+  const toVodUrl = (uri: string): string => {
+    if (/^(vod|https?):\/\//i.test(uri)) {
+      return uri;
+    }
+    const decoded = decodeURIComponent(uri);
+    const targetPath = path.isAbsolute(decoded)
+      ? decoded
+      : path.join(baseDir, decoded);
+    return `vod://wcr/?path=${encodeURIComponent(targetPath)}`;
+  };
+
+  return manifestText
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        return line;
+      }
+
+      if (trimmed.startsWith('#EXT-X-MAP:')) {
+        return line.replace(/URI="([^"]+)"/i, (_match, uri: string) => {
+          return `URI="${toVodUrl(uri)}"`;
+        });
+      }
+
+      if (trimmed.startsWith('#')) {
+        return line;
+      }
+
+      return toVodUrl(trimmed);
+    })
+    .join('\n');
 };

@@ -613,6 +613,7 @@ const ITALIAN: Translations = {
   [Phrase.RemoteCombatRateLimitDescription]: 'Limita caricamenti, download e cache SMB a questa velocità (MB/s) mentre la registrazione è attiva per evitare picchi di latenza (0 = nessun limite).',
   [Phrase.SmbLiveUploadLabel]: 'Caricamento live in registrazione',
   [Phrase.SmbLiveUploadDescription]: 'Trasmetti la registrazione attiva alla condivisione SMB in background mentre è in corso così la maggior parte del file è già caricata al termine. Usa direttamente MP4 frammentato senza remux faststart.',
+  [Phrase.Live]: 'Live',
 };
 
 export default ITALIAN;

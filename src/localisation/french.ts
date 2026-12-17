@@ -613,6 +613,7 @@ const FRENCH: Translations = {
   [Phrase.RemoteCombatRateLimitDescription]: 'Limiter les transferts et la mise en cache SMB à cette vitesse (Mo/s) pendant l’enregistrement pour éviter les pics de latence (0 = illimité).',
   [Phrase.SmbLiveUploadLabel]: 'Envoi en direct pendant l’enregistrement',
   [Phrase.SmbLiveUploadDescription]: 'Diffuser l’enregistrement actif vers le partage SMB pendant qu’il est en cours afin que la majeure partie du fichier soit déjà envoyée à l’arrêt. Utilise le MP4 fragmenté directement sans remux faststart.',
+  [Phrase.Live]: 'En direct',
 };
 
 export default FRENCH;

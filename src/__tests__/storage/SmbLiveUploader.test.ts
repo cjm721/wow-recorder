@@ -1,10 +1,14 @@
+import { execFile } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { promisify } from 'util';
 import SmbLiveUploader from '../../storage/SmbLiveUploader';
+import { resolveMovedVodTarget } from '../../main/vodUrlUtils';
 import { Flavour, Metadata } from '../../main/types';
 import { VideoCategory } from '../../types/VideoCategory';
 
+const execFileAsync = promisify(execFile);
 const tempDirs: string[] = [];
 
 const makeTempDir = async (prefix: string) => {
@@ -215,6 +219,188 @@ describe('SmbLiveUploader', () => {
     await uploader.abortSession(srcFile);
 
     expect(uploader.hasSession(srcFile)).toBe(false);
+    const entries = await fs.promises.readdir(remoteDir);
+    expect(entries).toHaveLength(0);
+  });
+
+  test('stages live EVENT m3u8 + provisional JSON in LIVE folder and moves to final destination with redirect', async () => {
+    const ffmpegExe = path.resolve(
+      process.cwd(),
+      'release/app/node_modules/noobs/dist/bin/ffmpeg.exe',
+    );
+    const srcDir = await makeTempDir('wcr-live-view-src-');
+    const remoteDir = await makeTempDir('wcr-live-view-dst-');
+    const liveDir = path.join(remoteDir, 'LIVE');
+    const finalDir = path.join(remoteDir, 'Thrall-Illidan');
+    const sampleMp4 = path.join(srcDir, 'sample.mp4');
+    const srcFile = path.join(srcDir, 'recording.mp4');
+
+    await execFileAsync(ffmpegExe, [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=blue:s=160x120:r=30:d=3',
+      '-c:v',
+      'libx264',
+      '-g',
+      '30',
+      '-keyint_min',
+      '30',
+      '-movflags',
+      'frag_keyframe+empty_moov',
+      sampleMp4,
+    ]);
+
+    const fullBuf = await fs.promises.readFile(sampleMp4);
+    const splitPoint = Math.floor(fullBuf.length * 0.7);
+    await fs.promises.writeFile(srcFile, fullBuf.subarray(0, splitPoint));
+
+    let livePublishedCount = 0;
+    const liveBaseName = 'Thrall-Illidan - obs - Live Boss.mp4';
+    const finalBaseName = '2026-12-17 - Live Boss (Kill).mp4';
+    const liveMeta: Metadata = {
+      ...makeMeta(),
+      duration: 0,
+      live: true,
+    };
+
+    const uploader = new SmbLiveUploader();
+    const started = uploader.startSession({
+      sourcePath: srcFile,
+      targetDir: liveDir,
+      finalBaseName: liveBaseName,
+      liveMetadata: liveMeta,
+      onLivePublished: () => {
+        livePublishedCount += 1;
+      },
+      rateLimitMbps: -1,
+    });
+    expect(started).toBe(true);
+
+    // Wait for initial fragments to flush and live manifest + provisional JSON to appear in LIVE/.
+    const liveM3u8Path = path.join(
+      liveDir,
+      'Thrall-Illidan - obs - Live Boss.m3u8',
+    );
+    const liveMp4Path = path.join(liveDir, liveBaseName);
+    const liveJsonPath = path.join(
+      liveDir,
+      'Thrall-Illidan - obs - Live Boss.json',
+    );
+    const deadline = Date.now() + 5000;
+    while (!fs.existsSync(liveM3u8Path) && Date.now() < deadline) {
+      await sleep(100);
+    }
+
+    expect(livePublishedCount).toBe(1);
+    const liveManifest = await fs.promises.readFile(liveM3u8Path, 'utf-8');
+    expect(liveManifest).toContain('#EXT-X-PLAYLIST-TYPE:EVENT');
+    expect(liveManifest).not.toContain('#EXT-X-ENDLIST');
+
+    const provisionalJson = JSON.parse(
+      await fs.promises.readFile(liveJsonPath, 'utf-8'),
+    ) as Metadata;
+    expect(provisionalJson.live).toBe(true);
+
+    // Append remaining recording bytes and finalize into finalDir with normal name.
+    await fs.promises.appendFile(srcFile, fullBuf.subarray(splitPoint));
+    const ok = await uploader.finalizeSession({
+      sourcePath: srcFile,
+      finalTargetDir: finalDir,
+      finalBaseName,
+      rateLimitMbps: -1,
+      metadata: makeMeta(),
+    });
+
+    expect(ok).toBe(true);
+    const finalEntries = await fs.promises.readdir(finalDir);
+    expect(finalEntries.sort()).toEqual([
+      '2026-12-17 - Live Boss (Kill).json',
+      '2026-12-17 - Live Boss (Kill).m3u8',
+      '2026-12-17 - Live Boss (Kill).mp4',
+    ]);
+
+    const finalMp4Path = path.join(finalDir, finalBaseName);
+    const finalM3u8Path = path.join(
+      finalDir,
+      '2026-12-17 - Live Boss (Kill).m3u8',
+    );
+    const finalJsonPath = path.join(
+      finalDir,
+      '2026-12-17 - Live Boss (Kill).json',
+    );
+
+    const finalManifest = await fs.promises.readFile(finalM3u8Path, 'utf-8');
+    expect(finalManifest).toContain('#EXT-X-PLAYLIST-TYPE:VOD');
+    expect(finalManifest).toContain('#EXT-X-ENDLIST');
+    expect(finalManifest).toContain(
+      '2026-12-17%20-%20Live%20Boss%20(Kill).mp4',
+    );
+
+    const finalJson = JSON.parse(
+      await fs.promises.readFile(finalJsonPath, 'utf-8'),
+    ) as Metadata;
+    expect(finalJson.live).toBe(false);
+    expect(finalJson.size).toBe(fullBuf.length);
+
+    // LIVE/ should retain only the redirect marker so active viewers finish seamlessly.
+    const liveEntries = await fs.promises.readdir(liveDir);
+    expect(liveEntries).toEqual([
+      'Thrall-Illidan - obs - Live Boss.moved.json',
+    ]);
+    expect(await resolveMovedVodTarget(liveMp4Path)).toBe(finalMp4Path);
+    expect(await resolveMovedVodTarget(liveM3u8Path)).toBe(finalM3u8Path);
+  });
+
+  test('abortSession removes live mp4, m3u8, json and invokes onLiveAborted', async () => {
+    const ffmpegExe = path.resolve(
+      process.cwd(),
+      'release/app/node_modules/noobs/dist/bin/ffmpeg.exe',
+    );
+    const srcDir = await makeTempDir('wcr-live-abort-view-src-');
+    const remoteDir = await makeTempDir('wcr-live-abort-view-dst-');
+    const srcFile = path.join(srcDir, 'recording.mp4');
+
+    await execFileAsync(ffmpegExe, [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=red:s=160x120:r=30:d=2',
+      '-c:v',
+      'libx264',
+      '-g',
+      '30',
+      '-keyint_min',
+      '30',
+      '-movflags',
+      'frag_keyframe+empty_moov',
+      srcFile,
+    ]);
+
+    let abortedCount = 0;
+    const uploader = new SmbLiveUploader();
+    uploader.startSession({
+      sourcePath: srcFile,
+      targetDir: remoteDir,
+      finalBaseName: 'obs - Aborted Boss.mp4',
+      liveMetadata: { ...makeMeta(), live: true },
+      onLiveAborted: () => {
+        abortedCount += 1;
+      },
+      rateLimitMbps: -1,
+    });
+
+    const m3u8Path = path.join(remoteDir, 'obs - Aborted Boss.m3u8');
+    const deadline = Date.now() + 5000;
+    while (!fs.existsSync(m3u8Path) && Date.now() < deadline) {
+      await sleep(100);
+    }
+    expect(fs.existsSync(m3u8Path)).toBe(true);
+
+    await uploader.abortSession(srcFile);
+    expect(abortedCount).toBe(1);
     const entries = await fs.promises.readdir(remoteDir);
     expect(entries).toHaveLength(0);
   });

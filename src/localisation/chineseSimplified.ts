@@ -614,6 +614,7 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.RemoteCombatRateLimitDescription]: '在录制进行期间将 SMB 上传、下载及本地缓存限制为此速度（MB/s，0 = 不限速），以避免延迟波动。',
   [Phrase.SmbLiveUploadLabel]: '录制时实时上传',
   [Phrase.SmbLiveUploadDescription]: '在录制进行期间于后台实时将当前录制流式上传到 SMB 共享，使停止录制时大部分文件已完成上传。上传的文件将直接使用分段式 MP4，而不进行 faststart 重封装。',
+  [Phrase.Live]: '直播中',
 };
 
 export default CHINESE_SIMPLIFIED;

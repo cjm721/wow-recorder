@@ -43,6 +43,7 @@ import {
   getOwnDeathMarkers,
   getRoundMarkers,
   isClip,
+  isSameViewpoint,
   secToMmSs,
 } from './rendererutils';
 import { Button } from './components/Button/Button';
@@ -193,7 +194,8 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   // persistentProgressRef prop. The ideas is that when switching between
   // different POVs of the same activity we want to play from the same
   // point.
-  const timestamp = useRef(`#t=${persistentProgressRef.current}`);
+  const [initialStartPos] = useState(() => persistentProgressRef.current);
+  const timestamp = useRef(`#t=${initialStartPos}`);
 
   // Check the category state to see if we have a cloud and/or disk
   // copy of this video. These variables refer to the total state of
@@ -202,21 +204,21 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   let nameMatches: RendererVideo[] = [];
 
   if (!instantReplay) {
-    const videoName = videos[0].videoName;
-    const playerGuid = videos[0].player?._GUID;
+    const primaryVideo = videos[0];
     nameMatches = filteredState
       .flatMap((v) => [v, ...v.multiPov])
-      .filter(
-        (v) =>
-          v.videoName === videoName &&
-          (!playerGuid || !v.player?._GUID || v.player._GUID === playerGuid),
-      );
+      .filter((v) => isSameViewpoint(v, primaryVideo));
   }
 
   const cloudVideo = nameMatches.find((v) => v.cloud);
   const diskVideo = nameMatches.find((v) => !v.cloud);
+  const isLiveStream = !instantReplay && videos.some((rv) => Boolean(rv.live));
   const clippable =
-    !multiPlayerMode && !instantReplay && !clipMode && !isClip(videos[0]);
+    !multiPlayerMode &&
+    !instantReplay &&
+    !clipMode &&
+    !isLiveStream &&
+    !isClip(videos[0]);
 
   const [resolvedRemoteSources, setResolvedRemoteSources] = useState<
     Record<string, string>
@@ -232,17 +234,26 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         ipc
           .resolveRemotePlaybackSource(rv)
           .then((resolved) => {
-            if (cancelled || !resolved || resolved === rv.videoSource) {
+            if (cancelled) {
               return;
             }
+            const next = resolved || rv.videoSource;
             setResolvedRemoteSources((prev) => {
-              if (prev[rv.uniqueId] === resolved) {
+              if (prev[rv.uniqueId] === next) {
                 return prev;
               }
-              return { ...prev, [rv.uniqueId]: resolved };
+              return { ...prev, [rv.uniqueId]: next };
             });
           })
-          .catch(() => {});
+          .catch(() => {
+            if (cancelled) return;
+            setResolvedRemoteSources((prev) => {
+              if (prev[rv.uniqueId] === rv.videoSource) {
+                return prev;
+              }
+              return { ...prev, [rv.uniqueId]: rv.videoSource };
+            });
+          });
       });
 
     return () => {
@@ -250,9 +261,17 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     };
   }, [instantReplay, videos]);
 
+  const unresolvedCloud =
+    !instantReplay &&
+    videos.some((rv) => rv.cloud && !resolvedRemoteSources[rv.uniqueId]);
+
   const srcs = instantReplay
     ? [instantReplay.path]
-    : videos.map((rv) => resolvedRemoteSources[rv.uniqueId] || rv.videoSource);
+    : unresolvedCloud
+      ? []
+      : videos.map(
+          (rv) => resolvedRemoteSources[rv.uniqueId] || rv.videoSource,
+        );
 
   // Read and store the video player state of 'volume' and 'muted' so that we may
   // restore it when selecting a different video. This config gets stored as a
@@ -839,10 +858,31 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
       throw new Error('No player reference');
     }
 
-    let safe = /^https?:\/\//i.test(src)
-      ? src
-      : `vod://wcr/?path=${encodeURIComponent(src)}`;
-    safe += timestamp.current;
+    const isM3u8 = /\.m3u8($|\?|#)/i.test(src);
+    let safe: string;
+
+    if (isM3u8) {
+      safe = /^https?:\/\//i.test(src)
+        ? src
+        : `vod://wcr/stream.m3u8?path=${encodeURIComponent(src)}`;
+    } else {
+      safe = /^https?:\/\//i.test(src)
+        ? src
+        : `vod://wcr/?path=${encodeURIComponent(src)}`;
+      safe += timestamp.current;
+    }
+
+    const hlsConfig: Record<string, unknown> = {
+      ...(initialStartPos > 0 ? { startPosition: initialStartPos } : {}),
+      ...(isLiveStream
+        ? { liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5 }
+        : {}),
+    };
+
+    const playerConfig =
+      isM3u8 && Object.keys(hlsConfig).length > 0
+        ? { hls: hlsConfig }
+        : undefined;
 
     return (
       <ReactPlayer
@@ -853,6 +893,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         width="100%"
         key={src}
         src={safe}
+        config={playerConfig}
         style={style}
         playing={playing}
         volume={volume}
@@ -927,14 +968,20 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
    */
   const renderProgressText = () => {
     const elapsed = secToMmSs(progress);
-    let max = secToMmSs(duration);
+    let max = Number.isFinite(duration) ? secToMmSs(duration) : '--:--';
 
     if (refreshingInstantReplay) {
       max = '--:--';
     }
 
     return (
-      <div className="mx-1 flex">
+      <div className="mx-1 flex items-center gap-x-1.5">
+        {isLiveStream && (
+          <span className="inline-flex items-center gap-1 rounded bg-red-600/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+            <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+            {getLocalePhrase(language, Phrase.Live)}
+          </span>
+        )}
         <span className="whitespace-nowrap text-foreground-lighter text-[11px] font-semibold font-mono">
           {elapsed} / {max}
         </span>

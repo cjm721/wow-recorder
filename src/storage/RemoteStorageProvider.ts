@@ -72,6 +72,7 @@ interface RemoteStorageProvider extends StorageClient {
     sourcePath: string,
     metadata?: Partial<Metadata>,
     rate?: number,
+    finalBaseName?: string,
   ): Promise<boolean>;
 
   /**

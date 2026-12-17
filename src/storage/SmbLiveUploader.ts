@@ -2,15 +2,21 @@ import fs from 'fs';
 import path from 'path';
 import { Metadata } from 'main/types';
 import { TransferThrottleControl } from './SmbRemoteClient';
+import { IncrementalFmp4Indexer } from './Fmp4HlsIndexer';
 
 const HEADER_CHECK_BYTES = 64 * 1024;
 const IDLE_TAIL_POLL_MS = 400;
 const CHUNK_SIZE_BYTES = 1024 * 1024;
+const LIVE_MANIFEST_REFRESH_MS = 1200;
 const MOOF_MARKER = Buffer.from('moof', 'ascii');
 
 export type StartLiveUploadOptions = {
   sourcePath: string;
   targetDir: string;
+  finalBaseName?: string;
+  liveMetadata?: Metadata;
+  onLivePublished?: () => void;
+  onLiveAborted?: () => void;
   rateLimitMbps?: number;
   transferControl?: TransferThrottleControl;
 };
@@ -18,6 +24,7 @@ export type StartLiveUploadOptions = {
 export type FinalizeLiveUploadOptions = {
   sourcePath: string;
   finalBaseName: string;
+  finalTargetDir?: string;
   rateLimitMbps?: number;
   progressCallback?: (progress: number) => void;
   metadata?: Metadata;
@@ -27,7 +34,15 @@ type LiveUploadSession = {
   key: string;
   sourcePath: string;
   targetDir: string;
-  partMp4Path: string;
+  stableLiveBaseName?: string;
+  mp4WritePath: string;
+  m3u8Path?: string;
+  jsonPath?: string;
+  liveMetadata?: Metadata;
+  onLivePublished?: () => void;
+  onLiveAborted?: () => void;
+  publishedLive: boolean;
+  lastManifestWriteAt: number;
   configuredBps: number;
   dynamicMaxBps: number;
   finalizing: boolean;
@@ -38,6 +53,7 @@ type LiveUploadSession = {
   finalTargetBytes: number;
   headerChunks: Buffer[];
   headerCollectedBytes: number;
+  indexer: IncrementalFmp4Indexer;
   progressCallback?: (progress: number) => void;
   lastReportedPct: number;
   wakeResolver: (() => void) | null;
@@ -78,10 +94,43 @@ const wakeSession = (session: LiveUploadSession) => {
   }
 };
 
+const writeFileAtomic = async (
+  targetPath: string,
+  content: string,
+): Promise<void> => {
+  const partPath = `${targetPath}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.part`;
+  try {
+    await fs.promises.writeFile(partPath, content, 'utf-8');
+    await fs.promises.rename(partPath, targetPath);
+  } catch (err) {
+    await fs.promises.unlink(partPath).catch(() => {});
+    throw err;
+  }
+};
+
+const renameWithRetry = async (src: string, dst: string): Promise<void> => {
+  const retryable = new Set(['EPERM', 'EBUSY', 'EACCES']);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await fs.promises.rename(src, dst);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (!code || !retryable.has(code) || attempt === 4) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+    }
+  }
+};
+
 /**
- * Streams a growing fragmented MP4 recording to an SMB `.part` file while
- * combat/recording is active, then verifies the header, flushes any trailing
- * bytes, atomically renames to the final MP4, and writes the JSON sidecar.
+ * Streams a growing fragmented MP4 recording to SMB while recording is active.
+ * When `finalBaseName` is supplied, writes straight to a staged MP4 path
+ * (typically inside `LIVE/`) along with an incrementally updated `EVENT`
+ * `.m3u8` byte-range manifest and provisional `.json` sidecar (`live: true`),
+ * then moves to the final destination directory and normal filename on
+ * finalize while leaving a short-lived `.moved.json` redirect for active viewers.
  */
 export default class SmbLiveUploader {
   private sessions = new Map<string, LiveUploadSession>();
@@ -104,10 +153,17 @@ export default class SmbLiveUploader {
       return false;
     }
 
-    const partMp4Path = path.join(
-      options.targetDir,
-      `.live-${path.basename(options.sourcePath)}.${Date.now()}.part`,
-    );
+    const stableLiveBaseName = options.finalBaseName;
+    const mp4WritePath = stableLiveBaseName
+      ? path.join(options.targetDir, stableLiveBaseName)
+      : path.join(
+          options.targetDir,
+          `.live-${path.basename(options.sourcePath)}.${Date.now()}.part`,
+        );
+
+    const stem = stableLiveBaseName
+      ? path.basename(stableLiveBaseName, '.mp4')
+      : undefined;
 
     const configuredBps =
       options.rateLimitMbps && options.rateLimitMbps > 0
@@ -118,7 +174,15 @@ export default class SmbLiveUploader {
       key,
       sourcePath: options.sourcePath,
       targetDir: options.targetDir,
-      partMp4Path,
+      stableLiveBaseName,
+      mp4WritePath,
+      m3u8Path: stem ? path.join(options.targetDir, `${stem}.m3u8`) : undefined,
+      jsonPath: stem ? path.join(options.targetDir, `${stem}.json`) : undefined,
+      liveMetadata: options.liveMetadata,
+      onLivePublished: options.onLivePublished,
+      onLiveAborted: options.onLiveAborted,
+      publishedLive: false,
+      lastManifestWriteAt: 0,
       configuredBps,
       dynamicMaxBps: Math.max(
         0,
@@ -132,6 +196,7 @@ export default class SmbLiveUploader {
       finalTargetBytes: 0,
       headerChunks: [],
       headerCollectedBytes: 0,
+      indexer: new IncrementalFmp4Indexer(),
       lastReportedPct: -1,
       wakeResolver: null,
       wakeTimer: null,
@@ -179,31 +244,91 @@ export default class SmbLiveUploader {
     this.sessions.delete(key);
 
     if (!pumpOk || session.aborted || session.failed) {
-      await fs.promises.unlink(session.partMp4Path).catch(() => {});
+      await this.cleanupSessionFiles(session);
       return false;
     }
 
-    const finalMp4Path = path.join(session.targetDir, options.finalBaseName);
+    const finalDir = options.finalTargetDir || session.targetDir;
+    const baseName = options.finalBaseName;
+    const finalMp4Path = path.join(finalDir, baseName);
+    const stem = path.basename(baseName, '.mp4');
+    const finalM3u8Path = path.join(finalDir, `${stem}.m3u8`);
+    const finalJsonPath = path.join(finalDir, `${stem}.json`);
+    const movedFromLive =
+      session.publishedLive &&
+      path.normalize(session.mp4WritePath) !== path.normalize(finalMp4Path);
 
     try {
-      await fs.promises.rename(session.partMp4Path, finalMp4Path);
+      await fs.promises.mkdir(finalDir, { recursive: true });
+
+      if (
+        path.normalize(session.mp4WritePath) !== path.normalize(finalMp4Path)
+      ) {
+        await renameWithRetry(session.mp4WritePath, finalMp4Path);
+      }
+
+      let playlistWritten = false;
+      try {
+        session.indexer.finalizeTrailingSegment();
+        const playlist = session.indexer.renderPlaylist(baseName, {
+          playlistType: 'VOD',
+          ended: true,
+        });
+        if (playlist) {
+          await writeFileAtomic(finalM3u8Path, playlist);
+          playlistWritten = true;
+        }
+      } catch (err) {
+        console.warn(
+          '[SmbLiveUploader] Failed writing final HLS manifest:',
+          String(err),
+        );
+      }
 
       if (options.metadata) {
         const remoteMetadata: Metadata = {
           ...options.metadata,
+          live: false,
           size: session.writtenBytes,
         };
-        const jsonPath = path.join(
-          session.targetDir,
-          `${path.basename(options.finalBaseName, '.mp4')}.json`,
-        );
-        const partJsonPath = `${jsonPath}.${Date.now()}.part`;
-        await fs.promises.writeFile(
-          partJsonPath,
+        await writeFileAtomic(
+          finalJsonPath,
           JSON.stringify(remoteMetadata, null, 2),
-          'utf-8',
         );
-        await fs.promises.rename(partJsonPath, jsonPath);
+      }
+
+      if (movedFromLive) {
+        if (
+          session.m3u8Path &&
+          path.normalize(session.m3u8Path) !== path.normalize(finalM3u8Path)
+        ) {
+          await fs.promises.unlink(session.m3u8Path).catch(() => {});
+        }
+        if (
+          session.jsonPath &&
+          path.normalize(session.jsonPath) !== path.normalize(finalJsonPath)
+        ) {
+          await fs.promises.unlink(session.jsonPath).catch(() => {});
+        }
+
+        const liveStem = path.basename(session.mp4WritePath, '.mp4');
+        const redirectPath = path.join(
+          session.targetDir,
+          `${liveStem}.moved.json`,
+        );
+        await writeFileAtomic(
+          redirectPath,
+          JSON.stringify({
+            mp4Path: finalMp4Path,
+            m3u8Path: playlistWritten ? finalM3u8Path : undefined,
+            createdAt: Date.now(),
+          }),
+        ).catch((err) => {
+          console.warn(
+            '[SmbLiveUploader] Failed writing live redirect marker:',
+            String(err),
+          );
+        });
       }
 
       session.progressCallback?.(100);
@@ -219,7 +344,10 @@ export default class SmbLiveUploader {
         '[SmbLiveUploader] Failed finalizing live SMB upload, will fall back:',
         String(err),
       );
-      await fs.promises.unlink(session.partMp4Path).catch(() => {});
+      await this.cleanupSessionFiles(session);
+      await fs.promises.unlink(finalMp4Path).catch(() => {});
+      await fs.promises.unlink(finalM3u8Path).catch(() => {});
+      await fs.promises.unlink(finalJsonPath).catch(() => {});
       return false;
     }
   }
@@ -231,16 +359,30 @@ export default class SmbLiveUploader {
       return;
     }
 
+    const wasPublished = session.publishedLive;
     session.aborted = true;
     wakeSession(session);
     await session.pumpPromise.catch(() => false);
-    await fs.promises.unlink(session.partMp4Path).catch(() => {});
+    await this.cleanupSessionFiles(session);
     this.sessions.delete(key);
+    if (wasPublished) {
+      session.onLiveAborted?.();
+    }
   }
 
   public async abortAll(): Promise<void> {
     const keys = Array.from(this.sessions.keys());
     await Promise.all(keys.map((key) => this.abortSession(key)));
+  }
+
+  private async cleanupSessionFiles(session: LiveUploadSession): Promise<void> {
+    await fs.promises.unlink(session.mp4WritePath).catch(() => {});
+    if (session.m3u8Path) {
+      await fs.promises.unlink(session.m3u8Path).catch(() => {});
+    }
+    if (session.jsonPath) {
+      await fs.promises.unlink(session.jsonPath).catch(() => {});
+    }
   }
 
   private async runPump(
@@ -254,7 +396,7 @@ export default class SmbLiveUploader {
     try {
       await fs.promises.mkdir(session.targetDir, { recursive: true });
       readHandle = await fs.promises.open(session.sourcePath, 'r');
-      writeHandle = await fs.promises.open(session.partMp4Path, 'w');
+      writeHandle = await fs.promises.open(session.mp4WritePath, 'w');
 
       unregister = transferControl?.register?.((bps) => {
         const nextBps = Math.max(0, bps);
@@ -326,6 +468,8 @@ export default class SmbLiveUploader {
         await writeHandle.write(buf, 0, bytesRead, session.writtenBytes);
         session.writtenBytes += bytesRead;
 
+        await this.maybePublishLiveState(session, readHandle, writeHandle);
+
         if (session.finalizing && session.progressCallback) {
           const total = Math.max(
             session.finalTargetBytes,
@@ -364,6 +508,8 @@ export default class SmbLiveUploader {
         return false;
       }
 
+      await session.indexer.scanUntil(readHandle, session.writtenBytes);
+
       return true;
     } catch (err) {
       console.warn(
@@ -381,8 +527,79 @@ export default class SmbLiveUploader {
         await writeHandle.close().catch(() => {});
       }
       if (session.aborted || session.failed) {
-        await fs.promises.unlink(session.partMp4Path).catch(() => {});
+        await this.cleanupSessionFiles(session);
       }
+    }
+  }
+
+  private async maybePublishLiveState(
+    session: LiveUploadSession,
+    readHandle: fs.promises.FileHandle,
+    writeHandle: fs.promises.FileHandle,
+  ): Promise<void> {
+    if (
+      session.finalizing ||
+      !session.stableLiveBaseName ||
+      !session.m3u8Path
+    ) {
+      return;
+    }
+
+    const added = await session.indexer.scanUntil(
+      readHandle,
+      session.writtenBytes,
+    );
+    if (session.indexer.getSegmentCount() < 1) {
+      return;
+    }
+
+    const now = Date.now();
+    const shouldWriteManifest =
+      !session.publishedLive ||
+      (added && now - session.lastManifestWriteAt >= LIVE_MANIFEST_REFRESH_MS);
+
+    if (!shouldWriteManifest) {
+      return;
+    }
+
+    const playlist = session.indexer.renderPlaylist(
+      session.stableLiveBaseName,
+      {
+        playlistType: 'EVENT',
+        ended: false,
+      },
+    );
+    if (!playlist) {
+      return;
+    }
+
+    try {
+      await writeHandle.datasync().catch(() => {});
+      await writeFileAtomic(session.m3u8Path, playlist);
+      session.lastManifestWriteAt = now;
+
+      if (!session.publishedLive && session.liveMetadata && session.jsonPath) {
+        const provisional: Metadata = {
+          ...session.liveMetadata,
+          live: true,
+          size: session.writtenBytes,
+        };
+        await writeFileAtomic(
+          session.jsonPath,
+          JSON.stringify(provisional, null, 2),
+        );
+        session.publishedLive = true;
+        console.info(
+          '[SmbLiveUploader] Published live SMB stream:',
+          session.m3u8Path,
+        );
+        session.onLivePublished?.();
+      }
+    } catch (err) {
+      console.warn(
+        '[SmbLiveUploader] Live manifest/metadata update failed:',
+        String(err),
+      );
     }
   }
 

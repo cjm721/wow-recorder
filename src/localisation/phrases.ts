@@ -611,6 +611,7 @@ enum Phrase {
   RemoteCombatRateLimitDescription,
   SmbLiveUploadLabel,
   SmbLiveUploadDescription,
+  Live,
 }
 
 enum Language {

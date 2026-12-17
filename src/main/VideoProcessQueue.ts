@@ -745,7 +745,7 @@ export default class VideoProcessQueue {
    * Multiple consecutive invalid characters will be replaced by a single space.
    * Multiple consecutive spaces will be replaced by a single space.
    */
-  private static sanitizeFilename(filename: string): string {
+  public static sanitizeFilename(filename: string): string {
     return filename
       .replace(/[<>:"/|?*]/g, ' ') // Replace all invalid characters with space
       .replace(/ +/g, ' '); // Replace multiple spaces with a single space

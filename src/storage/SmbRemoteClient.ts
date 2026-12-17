@@ -15,6 +15,7 @@ type SmbDiscoveredEntry = {
   remoteKey: string;
   mp4Path: string;
   jsonPath: string;
+  m3u8Path?: string;
   mp4Size: number;
   mp4MtimeMs: number;
   jsonVersion: string;
@@ -29,11 +30,15 @@ const IGNORED_NAMES = new Set([
   '.DS_Store',
 ]);
 
+const LIVE_STAGE_DIR = 'LIVE';
+const MOVED_MARKER_TTL_MS = 15 * 60 * 1000;
+
 const isIgnoredEntry = (name: string) =>
   IGNORED_NAMES.has(name) ||
   name.startsWith('.Trash') ||
   name.startsWith('.wcr-probe-') ||
-  name.endsWith('.part');
+  name.endsWith('.part') ||
+  name.endsWith('.moved.json');
 
 const DOTNET_WATCHER_PS = `
 $ProgressPreference = 'SilentlyContinue'
@@ -579,6 +584,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
    * Maps remoteKey (or videoName fallback) -> full path for quick mutations.
    */
   private knownEntries = new Map<string, SmbDiscoveredEntry>();
+  private liveEntryKeys = new Set<string>();
 
   private metadataCache: RemoteMetadataCache;
 
@@ -758,6 +764,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     this.loadingProgress = undefined;
     this.refreshQueued = false;
     this.knownEntries.clear();
+    this.liveEntryKeys.clear();
   }
 
   public async configure(): Promise<void> {
@@ -921,6 +928,18 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     if (relPath) {
       const parts = relPath.split(/[\\/]/);
       if (parts.some((p) => isIgnoredEntry(p))) {
+        return;
+      }
+
+      const normalizedRel = relPath.replace(/\\/g, '/');
+      if (normalizedRel.toLowerCase().endsWith('.m3u8')) {
+        return;
+      }
+
+      if (
+        normalizedRel.toLowerCase().endsWith('.mp4') &&
+        this.liveEntryKeys.has(normalizedRel)
+      ) {
         return;
       }
     }
@@ -1451,11 +1470,16 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     }
 
     const rendererVideos: RendererVideo[] = [];
+    const nextLiveKeys = new Set<string>();
 
     entries.forEach((entry) => {
       const metadata = cached.get(entry.remoteKey);
       if (!metadata || metadata.delete) {
         return;
+      }
+
+      if (metadata.live) {
+        nextLiveKeys.add(entry.remoteKey);
       }
 
       const videoName = path.basename(entry.mp4Path, '.mp4');
@@ -1471,6 +1495,10 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         remoteKey: entry.remoteKey,
       });
     });
+
+    this.liveEntryKeys = nextLiveKeys;
+
+    void this.pruneExpiredMovedMarkers();
 
     console.info(
       '[SmbRemoteClient] Loaded',
@@ -1516,7 +1544,7 @@ try {
       $subDirs.Add($name)
       continue
     }
-    if (-not $isLink -and -not $name.EndsWith('.mp4') -and -not $name.EndsWith('.json')) {
+    if (-not $isLink -and -not $name.EndsWith('.mp4') -and -not $name.EndsWith('.json') -and -not $name.EndsWith('.m3u8')) {
       continue
     }
     $size = if ($isLink) { 0 } else { $f.Length }
@@ -1534,7 +1562,7 @@ foreach ($subName in $subDirs) {
     $sdi = [System.IO.DirectoryInfo]::new([System.IO.Path]::Combine($root, $subName))
     foreach ($f in $sdi.EnumerateFileSystemInfos()) {
       $name = $f.Name
-      if (-not $name.EndsWith('.mp4') -and -not $name.EndsWith('.json')) {
+      if (-not $name.EndsWith('.mp4') -and -not $name.EndsWith('.json') -and -not $name.EndsWith('.m3u8')) {
         continue
       }
       if ($name.StartsWith('.Trash') -or $name.StartsWith('.wcr-probe-') -or $name.EndsWith('.part')) {
@@ -1630,9 +1658,47 @@ foreach ($subName in $subDirs) {
 
     const entries = await this.discoverEntriesNode();
     console.info(
-      `[SmbRemoteClient] Discovered ${entries.length} video(s) in ${Date.now() - start}ms`,
+      '[SmbRemoteClient] Discovered',
+      entries.length,
+      `video(s) in ${Date.now() - start}ms`,
     );
     return entries;
+  }
+
+  private async pruneExpiredMovedMarkers(): Promise<void> {
+    if (!this.write || !this.remotePath) {
+      return;
+    }
+
+    const liveDir = path.join(this.remotePath, LIVE_STAGE_DIR);
+    let names: string[];
+    try {
+      names = await fs.promises.readdir(liveDir);
+    } catch {
+      return;
+    }
+
+    const now = Date.now();
+    await Promise.all(
+      names
+        .filter((name) => name.endsWith('.moved.json'))
+        .map(async (name) => {
+          const fullPath = path.join(liveDir, name);
+          try {
+            const raw = await fs.promises.readFile(fullPath, 'utf-8');
+            const parsed = JSON.parse(raw) as { createdAt?: number };
+            const createdAt =
+              typeof parsed.createdAt === 'number'
+                ? parsed.createdAt
+                : (await fs.promises.stat(fullPath)).mtimeMs;
+            if (now - createdAt >= MOVED_MARKER_TTL_MS) {
+              await fs.promises.unlink(fullPath).catch(() => {});
+            }
+          } catch {
+            // Best-effort cleanup; skip readable/locked files.
+          }
+        }),
+    );
   }
 
   private async buildEntriesFromWindowsRows(
@@ -1688,7 +1754,12 @@ foreach ($subName in $subDirs) {
           const map = new Map<string, FileMeta>();
           for (const child of names) {
             if (isIgnoredEntry(child)) continue;
-            if (!child.endsWith('.mp4') && !child.endsWith('.json')) continue;
+            if (
+              !child.endsWith('.mp4') &&
+              !child.endsWith('.json') &&
+              !child.endsWith('.m3u8')
+            )
+              continue;
             map.set(child, {
               name: child,
               isLink: true, // Force stat below since readdir has no size/mtime.
@@ -1708,6 +1779,7 @@ foreach ($subName in $subDirs) {
       remoteKey: string;
       mp4Path: string;
       jsonPath: string;
+      m3u8Path?: string;
     }> = [];
 
     for (const [prefix, files] of byPrefix.entries()) {
@@ -1715,9 +1787,15 @@ foreach ($subName in $subDirs) {
 
       for (const [name, mp4Meta] of files.entries()) {
         if (!name.endsWith('.mp4')) continue;
-        const jsonName = `${name.slice(0, -4)}.json`;
+        const base = name.slice(0, -4);
+        const jsonName = `${base}.json`;
         const jsonMeta = files.get(jsonName);
         if (!jsonMeta) continue;
+
+        const m3u8Name = `${base}.m3u8`;
+        const m3u8Path = files.has(m3u8Name)
+          ? path.join(dir, m3u8Name)
+          : undefined;
 
         const remoteKey = prefix ? `${prefix}/${name}` : name;
         const mp4Path = path.join(dir, name);
@@ -1728,12 +1806,13 @@ foreach ($subName in $subDirs) {
             remoteKey,
             mp4Path,
             jsonPath,
+            m3u8Path,
             mp4Size: mp4Meta.size,
             mp4MtimeMs: mp4Meta.mtimeMs,
             jsonVersion: `${jsonMeta.mtimeMs}:${jsonMeta.size}:${mp4Meta.size}`,
           });
         } else {
-          pairsNeedingStat.push({ remoteKey, mp4Path, jsonPath });
+          pairsNeedingStat.push({ remoteKey, mp4Path, jsonPath, m3u8Path });
         }
       }
     }
@@ -1752,6 +1831,7 @@ foreach ($subName in $subDirs) {
       remoteKey: string;
       mp4Path: string;
       jsonPath: string;
+      m3u8Path?: string;
     }> = [];
 
     try {
@@ -1817,29 +1897,46 @@ foreach ($subName in $subDirs) {
     nameSet: Set<string>,
     dir: string,
     prefix: string,
-    out: Array<{ remoteKey: string; mp4Path: string; jsonPath: string }>,
+    out: Array<{
+      remoteKey: string;
+      mp4Path: string;
+      jsonPath: string;
+      m3u8Path?: string;
+    }>,
   ): void {
     nameSet.forEach((name) => {
       if (isIgnoredEntry(name) || !name.endsWith('.mp4')) {
         return;
       }
 
-      const jsonName = `${name.slice(0, -4)}.json`;
+      const base = name.slice(0, -4);
+      const jsonName = `${base}.json`;
       if (!nameSet.has(jsonName)) {
         return;
       }
+
+      const m3u8Name = `${base}.m3u8`;
+      const m3u8Path = nameSet.has(m3u8Name)
+        ? path.join(dir, m3u8Name)
+        : undefined;
 
       const remoteKey = prefix ? `${prefix}/${name}` : name;
       out.push({
         remoteKey,
         mp4Path: path.join(dir, name),
         jsonPath: path.join(dir, jsonName),
+        m3u8Path,
       });
     });
   }
 
   private async statPairBatch(
-    rawPairs: Array<{ remoteKey: string; mp4Path: string; jsonPath: string }>,
+    rawPairs: Array<{
+      remoteKey: string;
+      mp4Path: string;
+      jsonPath: string;
+      m3u8Path?: string;
+    }>,
   ): Promise<SmbDiscoveredEntry[]> {
     const entries: SmbDiscoveredEntry[] = [];
     const batchSize = 32;
@@ -1858,6 +1955,7 @@ foreach ($subName in $subDirs) {
               remoteKey: pair.remoteKey,
               mp4Path: pair.mp4Path,
               jsonPath: pair.jsonPath,
+              m3u8Path: pair.m3u8Path,
               mp4Size: mp4Stat.size,
               mp4MtimeMs: mp4Stat.mtimeMs,
               jsonVersion: `${jsonStat.mtimeMs}:${jsonStat.size}:${mp4Stat.size}`,
@@ -1903,13 +2001,28 @@ foreach ($subName in $subDirs) {
     sourcePath: string,
     metadata?: Partial<Metadata>,
     rate = -1,
+    finalBaseName?: string,
   ): Promise<boolean> {
     if (!this.isLiveUploadEnabled() || !(await this.ready())) {
       return false;
     }
 
     const uploaderDir = this.buildUploaderDir(metadata);
-    const targetDir = path.join(this.remotePath, uploaderDir);
+    const liveMetadata =
+      finalBaseName && metadata && 'combatants' in metadata
+        ? (metadata as Metadata)
+        : undefined;
+
+    const targetDir =
+      finalBaseName && liveMetadata
+        ? path.join(this.remotePath, LIVE_STAGE_DIR)
+        : path.join(this.remotePath, uploaderDir);
+
+    const stagedBaseName =
+      finalBaseName && liveMetadata
+        ? `${uploaderDir} - ${finalBaseName}`
+        : finalBaseName;
+
     console.info(
       '[SmbRemoteClient] Starting live SMB upload:',
       sourcePath,
@@ -1920,6 +2033,14 @@ foreach ($subName in $subDirs) {
     return this.liveUploader.startSession({
       sourcePath,
       targetDir,
+      finalBaseName: stagedBaseName,
+      liveMetadata,
+      onLivePublished: () => {
+        void this.refreshVideos();
+      },
+      onLiveAborted: () => {
+        void this.refreshVideos();
+      },
       rateLimitMbps: rate,
       transferControl: this.createTransferThrottleControl(),
     });
@@ -1937,9 +2058,15 @@ foreach ($subName in $subDirs) {
       return false;
     }
 
+    const finalTargetDir = path.join(
+      this.remotePath,
+      this.buildUploaderDir(metadata),
+    );
+
     const ok = await this.liveUploader.finalizeSession({
       sourcePath,
       finalBaseName,
+      finalTargetDir,
       rateLimitMbps: rate,
       progressCallback,
       metadata,
@@ -2054,9 +2181,12 @@ foreach ($subName in $subDirs) {
   public async resolvePlaybackSource(video: RendererVideo): Promise<string> {
     const cfg = getCloudConfig();
     const cacheKey = video.remoteKey || video.videoName;
+    const entry =
+      this.resolveEntry(cacheKey) || this.resolveEntryByPath(video.videoSource);
+    const preferredRemoteSource = entry?.m3u8Path || video.videoSource;
 
-    if (!cfg.remoteCacheEnabled) {
-      return video.videoSource;
+    if (!cfg.remoteCacheEnabled || video.live) {
+      return preferredRemoteSource;
     }
 
     const viewCache = getSharedViewCache();
@@ -2065,7 +2195,8 @@ foreach ($subName in $subDirs) {
       return cached;
     }
 
-    // Stream immediately from SMB while caching locally in the background.
+    // Stream immediately from SMB (via byte-range HLS manifest when present)
+    // while caching the MP4 locally in the background.
     viewCache
       .ensureCached(cacheKey, async (partPath) => {
         await copyFileWithProgress(
@@ -2090,7 +2221,7 @@ foreach ($subName in $subDirs) {
         );
       });
 
-    return video.videoSource;
+    return preferredRemoteSource;
   }
 
   private resolveEntry(identifier: string): SmbDiscoveredEntry | undefined {
@@ -2132,6 +2263,9 @@ foreach ($subName in $subDirs) {
       try {
         await fs.promises.unlink(entry.mp4Path);
         await fs.promises.unlink(entry.jsonPath).catch(() => {});
+        if (entry.m3u8Path) {
+          await fs.promises.unlink(entry.m3u8Path).catch(() => {});
+        }
         this.knownEntries.delete(entry.remoteKey);
         this.metadataCache.delete(entry.remoteKey);
         removedNames.push(path.basename(entry.mp4Path, '.mp4'));

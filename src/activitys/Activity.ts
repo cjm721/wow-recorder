@@ -150,6 +150,30 @@ export default abstract class Activity {
     this.result = result;
   }
 
+  /**
+   * Build provisional metadata for an in-progress activity before endDate is finalized.
+   */
+  getLiveMetadata(): Metadata {
+    const prevEndDate = this._endDate;
+    this._endDate = new Date();
+    try {
+      const metadata = this.getMetadata();
+      metadata.live = true;
+      return metadata;
+    } finally {
+      this._endDate = prevEndDate;
+    }
+  }
+
+  /**
+   * Return a result-independent activity label suitable for a stable live filename.
+   */
+  getLiveBaseName(): string {
+    return this.getFileName()
+      .replace(/\s*\([^)]*\)$/, '')
+      .trim();
+  }
+
   getCombatant(GUID: string) {
     return this.combatantMap.get(GUID);
   }

@@ -131,6 +131,7 @@ protocol.registerSchemesAsPrivileged([
     scheme: 'vod',
     privileges: {
       bypassCSP: true,
+      corsEnabled: true,
       standard: true,
       stream: true,
       supportFetchAPI: true,

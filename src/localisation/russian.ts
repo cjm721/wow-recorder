@@ -613,6 +613,7 @@ const RUSSIAN: Translations = {
   [Phrase.RemoteCombatRateLimitDescription]: 'Ограничивать скорость загрузки, скачивания и кэширования SMB (МБ/с), пока идёт запись (0 = без ограничений).',
   [Phrase.SmbLiveUploadLabel]: 'Загрузка во время записи',
   [Phrase.SmbLiveUploadDescription]: 'Отправлять активную запись в SMB-папку в фоне во время записи, чтобы к её завершению большая часть файла уже была загружена. Использует фрагментированный MP4 напрямую без faststart-ремукса.',
+  [Phrase.Live]: 'В эфире',
 };
 
 export default RUSSIAN;

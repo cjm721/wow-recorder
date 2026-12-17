@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.7] - 2026-12-17
+### Added
+- Added byte-range HLS v7 streaming (`Fmp4HlsIndexer`, `.m3u8` sidecars, and `vod://` URL rewriting) so SMB recordings stream and seek over SMB without downloading the entire MP4 first.
+- Added live SMB viewing while recording is active: live uploads stream to `LIVE\` with an incrementally updated `EVENT` `.m3u8` and provisional `.json` (`live: true`), display a `LIVE` status/player indicator, and move to the normal final character folder and filename on completion with a short-lived `.moved.json` `vod://` redirect for seamless trailing playback.
+
 ## [1.0.6] - 2026-12-16
 ### Changed
 - Renamed **In-Combat Speed (MB/s)** to **Speed While Recording (MB/s)** and **Live Upload During Fight** to **Live Upload While Recording** across all locales, and extended live SMB upload support to manual recordings while recording is active.

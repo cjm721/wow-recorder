@@ -229,6 +229,7 @@ type Metadata = {
   appVersion?: string;
   encoder?: ESupportedEncoders; // encoder used to record
   size?: number; // size of video in bytes
+  live?: boolean; // true while recording/upload is still in progress
 };
 
 /**

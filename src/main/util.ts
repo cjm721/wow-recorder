@@ -1080,7 +1080,11 @@ const logAxiosError = (msg: string, error: AxiosError) => {
   });
 };
 
-import { parseVodRequestPath } from './vodUrlUtils';
+import {
+  parseVodRequestPath,
+  resolveMovedVodTarget,
+  rewriteHlsManifestForVod,
+} from './vodUrlUtils';
 
 /**
  * Custom protocol that enables the frontend to request MP4 files from disk.
@@ -1099,28 +1103,99 @@ const handleSafeVodRequest = async (request: Request) => {
     }
 
     const filePath = Buffer.from(requestUrl).toString('utf-8');
+    const lowerPath = filePath.toLowerCase();
+    const isMp4 = lowerPath.endsWith('.mp4');
+    const isM3u8 = lowerPath.endsWith('.m3u8');
 
-    if (!filePath.endsWith('.mp4')) {
-      console.error('[Util] Not an MP4 file:', filePath);
+    if (!isMp4 && !isM3u8) {
+      console.error('[Util] Unsupported VOD file type:', filePath);
 
       return new Response('', {
         status: 400,
-        statusText: 'Must be MP4',
+        statusText: 'Must be MP4 or M3U8',
       });
     }
 
+    if (isM3u8) {
+      let resolvedManifestPath = filePath;
+      let manifestRaw: string;
+
+      try {
+        manifestRaw = await fspromise.readFile(resolvedManifestPath, 'utf-8');
+      } catch (err) {
+        const redirectTarget = await resolveMovedVodTarget(filePath);
+        if (redirectTarget) {
+          try {
+            resolvedManifestPath = redirectTarget;
+            manifestRaw = await fspromise.readFile(
+              resolvedManifestPath,
+              'utf-8',
+            );
+          } catch (redirectErr) {
+            console.error(
+              '[Util] Error reading redirected M3U8 file:',
+              redirectErr,
+              resolvedManifestPath,
+            );
+            return new Response('', {
+              status: 404,
+              statusText: 'File Not Found',
+            });
+          }
+        } else {
+          console.error('[Util] Error reading M3U8 file:', err, filePath);
+          return new Response('', {
+            status: 404,
+            statusText: 'File Not Found',
+          });
+        }
+      }
+
+      const rewritten = rewriteHlsManifestForVod(
+        manifestRaw,
+        resolvedManifestPath,
+      );
+      return new Response(rewritten, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.apple.mpegurl',
+          'Cache-Control': 'no-cache',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
+    let resolvedMediaPath = filePath;
     let stats: Stats;
 
     try {
       // This will throw if the file doesn't exist.
-      stats = await fspromise.stat(filePath);
+      stats = await fspromise.stat(resolvedMediaPath);
     } catch (err) {
-      console.error('[Util] Error stating file:', err, filePath);
+      const redirectTarget = await resolveMovedVodTarget(filePath);
+      if (redirectTarget) {
+        try {
+          resolvedMediaPath = redirectTarget;
+          stats = await fspromise.stat(resolvedMediaPath);
+        } catch (redirectErr) {
+          console.error(
+            '[Util] Error stating redirected file:',
+            redirectErr,
+            resolvedMediaPath,
+          );
+          return new Response('', {
+            status: 404,
+            statusText: 'File Not Found',
+          });
+        }
+      } else {
+        console.error('[Util] Error stating file:', err, filePath);
 
-      return new Response('', {
-        status: 404,
-        statusText: 'File Not Found',
-      });
+        return new Response('', {
+          status: 404,
+          statusText: 'File Not Found',
+        });
+      }
     }
 
     const fileSize = stats.size;
@@ -1129,10 +1204,28 @@ const handleSafeVodRequest = async (request: Request) => {
     if (rangeHeader) {
       const rangeParts = rangeHeader.replace(/bytes=/, '').split('-');
       const start = parseInt(rangeParts[0], 10);
-      const end = rangeParts[1] ? parseInt(rangeParts[1], 10) : fileSize - 1;
+      const rawEnd = rangeParts[1] ? parseInt(rangeParts[1], 10) : fileSize - 1;
+      const end = Math.min(fileSize - 1, rawEnd);
+
+      if (
+        Number.isNaN(start) ||
+        Number.isNaN(end) ||
+        start < 0 ||
+        start >= fileSize ||
+        start > end
+      ) {
+        return new Response('', {
+          status: 416,
+          statusText: 'Range Not Satisfiable',
+          headers: {
+            'Content-Range': `bytes */${fileSize}`,
+            'Accept-Ranges': 'bytes',
+          },
+        });
+      }
 
       const chunkSize = end - start + 1;
-      const stream = createReadStream(filePath, { start, end });
+      const stream = createReadStream(resolvedMediaPath, { start, end });
       const body = Readable.toWeb(stream);
 
       return new Response(body as ReadableStream<Uint8Array>, {
@@ -1144,10 +1237,11 @@ const handleSafeVodRequest = async (request: Request) => {
           'Content-Length': chunkSize.toString(),
           'Content-Type': 'video/mp4',
           'Cache-Control': 'no-cache',
+          'Access-Control-Allow-Origin': '*',
         },
       });
     } else {
-      const stream = createReadStream(filePath);
+      const stream = createReadStream(resolvedMediaPath);
       const body = Readable.toWeb(stream);
 
       return new Response(body as ReadableStream<Uint8Array>, {
@@ -1157,6 +1251,7 @@ const handleSafeVodRequest = async (request: Request) => {
           'Accept-Ranges': 'bytes',
           'Content-Type': 'video/mp4',
           'Cache-Control': 'no-cache',
+          'Access-Control-Allow-Origin': '*',
         },
       });
     }

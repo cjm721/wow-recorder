@@ -9,6 +9,7 @@ import {
   combatantNameSort,
   getPlayerClass,
   isArenaUtil,
+  isSameViewpoint,
   isSoloShuffleUtil,
   povDiskFirstNameSort,
   getSpecClass,
@@ -65,7 +66,7 @@ export default function ViewpointSelection(props: IProps) {
         // yet (i.e. we've just started the app, or just changed category).
         currentlySelected =
           selectedVideos.length > 0
-            ? selectedVideos.some((sv) => sv.videoName === rv.videoName)
+            ? selectedVideos.some((sv) => isSameViewpoint(sv, rv))
             : povs[0].player?._name === rv.player?._name;
       }
     });

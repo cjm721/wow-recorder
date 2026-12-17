@@ -614,6 +614,7 @@ const KOREAN: Translations = {
   [Phrase.RemoteCombatRateLimitDescription]: '녹화가 활성화된 동안 지연 현상을 방지하기 위해 SMB 업로드, 다운로드 및 캐시 속도를 제한합니다 (0 = 제한 없음).',
   [Phrase.SmbLiveUploadLabel]: '녹화 중 실시간 업로드',
   [Phrase.SmbLiveUploadDescription]: '녹화가 진행되는 동안 현재 녹화를 백그라운드에서 SMB 공유로 스트리밍하여 녹화 종료 시 대부분의 파일이 이미 업로드되도록 합니다. faststart 재먹싱 없이 분할 MP4를 직접 사용합니다.',
+  [Phrase.Live]: '라이브',
 };
 
 export default KOREAN;

@@ -613,6 +613,7 @@ const SPANISH: Translations = {
   [Phrase.RemoteCombatRateLimitDescription]: 'Limitar las cargas, descargas y caché SMB a esta velocidad (MB/s) mientras la grabación está activa (0 = sin límite).',
   [Phrase.SmbLiveUploadLabel]: 'Subida en vivo al grabar',
   [Phrase.SmbLiveUploadDescription]: 'Transmite la grabación activa al recurso compartido SMB en segundo plano mientras se graba para que la mayor parte ya esté subida al detenerla. Usa MP4 fragmentado directamente sin remux faststart.',
+  [Phrase.Live]: 'En vivo',
 };
 
 export default SPANISH;

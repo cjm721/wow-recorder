@@ -896,6 +896,10 @@ const getVideoResultText = (
   video: RendererVideo,
   language: Language,
 ): string => {
+  if (video.live) {
+    return getLocalePhrase(language, Phrase.Live);
+  }
+
   const {
     result,
     upgradeLevel,
@@ -1304,6 +1308,28 @@ const formatRealmNameForDisplay = (realm: string) => {
   return realm.replace(/([A-Z])|(?<!\d)(\d)/g, ' $1$2').trim();
 };
 
+/**
+ * Checks whether two RendererVideo entries represent the same viewpoint, even if
+ * their filenames differ (e.g., an in-progress SMB live recording vs local file).
+ */
+const isSameViewpoint = (a: RendererVideo, b: RendererVideo) => {
+  if (a.videoName === b.videoName) {
+    return true;
+  }
+
+  if (!a.uniqueHash || !b.uniqueHash || a.uniqueHash !== b.uniqueHash) {
+    return false;
+  }
+
+  if (a.player?._GUID && b.player?._GUID) {
+    return a.player._GUID === b.player._GUID;
+  }
+
+  return Boolean(
+    a.player?._name && b.player?._name && a.player._name === b.player._name,
+  );
+};
+
 const findClipParent = (
   clip: RendererClip,
   videos: RendererVideo[],
@@ -1441,6 +1467,7 @@ export {
   getKeyPressEventString,
   videoMatch,
   videoMatchName,
+  isSameViewpoint,
   translateQuality,
   getFriendlyCodecName,
   formatRealmNameForDisplay,

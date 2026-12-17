@@ -42,6 +42,7 @@ import {
   hasLocalAndCloudViewpoints,
   hasRelevantCharacterInGroup,
   isGroupWithinDaysOld,
+  isSameViewpoint,
   lockVideos,
   povDiskFirstNameSort,
 } from './rendererutils';
@@ -181,6 +182,30 @@ const CategoryPage = (props: IProps) => {
   // Now apply filtering based on search tags and date range. Build a lookup
   // map here for efficient finding of the parent row of a video, which is a
   // generally useful thing to have for downstream components.
+  const resolvedSelectedVideos = useMemo(() => {
+    if (selectedVideos.length === 0) {
+      return selectedVideos;
+    }
+
+    return selectedVideos.map((sv) => {
+      const exact = categoryState.find((cv) => cv.uniqueId === sv.uniqueId);
+      if (exact) {
+        return exact;
+      }
+
+      if (sv.live) {
+        const moved = categoryState.find(
+          (cv) => cv.cloud === sv.cloud && isSameViewpoint(cv, sv),
+        );
+        if (moved) {
+          return moved;
+        }
+      }
+
+      return sv;
+    });
+  }, [selectedVideos, categoryState]);
+
   const { filteredState, parentLookupMap } = useMemo(() => {
     const queryFilter = (rv: RendererVideo) =>
       new VideoFilter(rv, videoFilterTags, dateRangeFilter, language).filter();
@@ -354,9 +379,9 @@ const CategoryPage = (props: IProps) => {
       );
     }
 
-    if (selectedVideos.length > 0) {
+    if (resolvedSelectedVideos.length > 0) {
       const selectedParent = getVideoParent(
-        selectedVideos[0].uniqueId,
+        resolvedSelectedVideos[0].uniqueId,
         parentLookupMap,
       );
 
@@ -467,7 +492,9 @@ const CategoryPage = (props: IProps) => {
     const povs = [toShow, ...toShow.multiPov].sort(povDiskFirstNameSort);
 
     const videosToPlay =
-      selectedVideos.length > 0 ? selectedVideos : povs.slice(0, 1);
+      resolvedSelectedVideos.length > 0
+        ? resolvedSelectedVideos
+        : povs.slice(0, 1);
 
     const selectedVideoAppVersion =
       videosToPlay.length > 1 ? undefined : videosToPlay[0].appVersion;
@@ -563,7 +590,7 @@ const CategoryPage = (props: IProps) => {
     // possibly alternative storage. We don't want to load a disk and cloud
     // pov of the same video.
     const dedup = (rv: RendererVideo, idx: number, arr: RendererVideo[]) =>
-      arr.findIndex((i) => i.videoName === rv.videoName) === idx;
+      arr.findIndex((i) => isSameViewpoint(i, rv)) === idx;
 
     const activeParent = getActiveParentVideo(selectedRows);
     const fallbackGroup = activeParent ?? categoryState[0];
@@ -574,9 +601,7 @@ const CategoryPage = (props: IProps) => {
       .sort(povDiskFirstNameSort)
       .filter(dedup);
 
-    const names = multiPlayerOpts.map((rv) => rv.videoName);
-    const unique = [...new Set(names)];
-    const allowMultiPlayer = unique.length > 1;
+    const allowMultiPlayer = multiPlayerOpts.length > 1;
 
     const renderBulkLockButton = () => {
       const toLock = selectedViewpoints;
@@ -670,11 +695,10 @@ const CategoryPage = (props: IProps) => {
 
     const renderBulkTransferButton = (upload: boolean) => {
       const toTransfer = selectedViewpoints
-        .filter((rv) => rv.cloud === !upload)
+        .filter((rv) => !rv.live && rv.cloud === !upload)
         .filter(
           (rv) =>
-            selectedViewpoints.filter((v) => v.videoName === rv.videoName)
-              .length < 2, // If we have 2 or more viewpoints with the same name then one must be disk and one cloud.
+            selectedViewpoints.filter((v) => isSameViewpoint(v, rv)).length < 2, // If we have 2 or more viewpoints matching then one must be disk and one cloud.
         );
 
       const noPermission = upload && !write;

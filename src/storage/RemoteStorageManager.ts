@@ -70,11 +70,17 @@ export default class RemoteStorageManager {
     sourcePath: string,
     metadata?: Partial<Metadata>,
     rate = -1,
+    finalBaseName?: string,
   ): Promise<boolean> {
     if (!this.activeClient.startLiveUpload) {
       return false;
     }
-    return this.activeClient.startLiveUpload(sourcePath, metadata, rate);
+    return this.activeClient.startLiveUpload(
+      sourcePath,
+      metadata,
+      rate,
+      finalBaseName,
+    );
   }
 
   public async finalizeLiveUpload(

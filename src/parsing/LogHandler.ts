@@ -362,6 +362,7 @@ export default abstract class LogHandler {
       duration: 0,
       overrun: activity.overrun,
       result: false,
+      combatants: [],
       player: player?.getRaw(),
     };
 
@@ -437,11 +438,32 @@ export default abstract class LogHandler {
         ? cfg.get<number>('cloudUploadRateLimitMbps')
         : -1;
 
+      let liveMetadata: Metadata = preflightMeta;
+      try {
+        liveMetadata = activity.getLiveMetadata();
+      } catch (err) {
+        console.warn(
+          '[LogHandler] Falling back to preflight live metadata:',
+          String(err),
+        );
+        liveMetadata.live = true;
+      }
+      liveMetadata.encoder = cfg.get<string>(
+        'obsRecEncoder',
+      ) as ESupportedEncoders;
+
+      const sourceBase = path.basename(sourcePath, path.extname(sourcePath));
+      const activityBase = activity.getLiveBaseName();
+      const rawRemoteName = activityBase
+        ? `${sourceBase} - ${activityBase}`
+        : sourceBase;
+      const liveStageMp4Name = `${VideoProcessQueue.sanitizeFilename(rawRemoteName)}.mp4`;
+
       LogHandler.liveUploadCheckInFlight = true;
       LogHandler.stopLiveUploadWatch();
 
       void remoteManager
-        .startLiveUpload(sourcePath, preflightMeta, rateLimit)
+        .startLiveUpload(sourcePath, liveMetadata, rateLimit, liveStageMp4Name)
         .then((started) => {
           if (started) {
             LogHandler.liveUploadSource = sourcePath;
