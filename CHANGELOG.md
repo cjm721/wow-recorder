@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.9] - 2026-12-17
+### Fixed
+- Filtered multi-track OBS/noobs fragmented MP4 init and media segments on the fly for `vod://` HLS requests (`&hls=1`) down to 1 video and 1 primary audio track so Chromium MSE playback succeeds without `bufferAppendError` (keeping all tracks intact on disk/SMB).
+- Serialized `RemoteMetadataCache.save()` writes with unique `.part` temp filenames to prevent concurrent `ENOENT` rename races.
+- Added `worker-src 'self' blob:` to the renderer Content-Security-Policy for `hls.js` workers.
+
 ## [1.0.8] - 2026-12-17
 ### Fixed
 - Added `OPTIONS` preflight, `HEAD`, `Access-Control-Allow-Headers: Range`, and `Access-Control-Expose-Headers` handling in `handleSafeVodRequest` so `vod://` byte-range HLS requests from `hls.js` aren't blocked by CORS.

@@ -4,9 +4,12 @@ import os from 'os';
 import path from 'path';
 import { promisify } from 'util';
 import {
+  filterFmp4InitSegment,
+  filterFmp4MediaSegment,
   generateFmp4HlsManifest,
   IncrementalFmp4Indexer,
 } from '../../storage/Fmp4HlsIndexer';
+import RemoteMetadataCache from '../../storage/RemoteMetadataCache';
 import {
   parseVodRequestPath,
   rewriteHlsManifestForVod,
@@ -215,5 +218,167 @@ describe('Fmp4HlsIndexer and vod HLS rewriting', () => {
     } finally {
       await handle.close();
     }
+  });
+
+  test('filters multi-track OBS fMP4 down to 1 video and 1 audio track for MSE', async () => {
+    const ffmpegExe = path.resolve(
+      process.cwd(),
+      'release/app/node_modules/noobs/dist/bin/ffmpeg.exe',
+    );
+    expect(fs.existsSync(ffmpegExe)).toBe(true);
+
+    const dir = await makeTempDir('wcr-hls-multitrack-');
+    const mp4Path = path.join(dir, 'MultiTrack.mp4');
+
+    // Generate a 1-video + 6-audio-track fragmented MP4 matching OBS/noobs multi-track output.
+    await execFileAsync(ffmpegExe, [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=duration=2:size=320x240:rate=30',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=2',
+      '-map',
+      '0:v',
+      '-map',
+      '1:a',
+      '-map',
+      '1:a',
+      '-map',
+      '1:a',
+      '-map',
+      '1:a',
+      '-map',
+      '1:a',
+      '-map',
+      '1:a',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-g',
+      '30',
+      '-c:a',
+      'aac',
+      '-movflags',
+      'frag_keyframe+empty_moov+default_base_moof',
+      mp4Path,
+    ]);
+
+    const manifest = await generateFmp4HlsManifest(
+      mp4Path,
+      path.basename(mp4Path),
+    );
+    expect(manifest).not.toBeNull();
+    const rewritten = rewriteHlsManifestForVod(
+      manifest!,
+      path.join(dir, 'MultiTrack.m3u8'),
+    );
+    expect(rewritten).toContain('&hls=1');
+
+    const mapMatch = rewritten.match(
+      /#EXT-X-MAP:URI="([^"]+)",BYTERANGE="(\d+)@(\d+)"/,
+    );
+    expect(mapMatch).not.toBeNull();
+    expect(parseVodRequestPath(mapMatch![1])).toBe(mp4Path);
+
+    const rawBytes = await fs.promises.readFile(mp4Path);
+    const initLen = Number(mapMatch![2]);
+    const initOffset = Number(mapMatch![3]);
+    const initSlice = rawBytes.subarray(initOffset, initOffset + initLen);
+
+    const { buffer: filteredInit, keepTrackIds } =
+      filterFmp4InitSegment(initSlice);
+    expect(keepTrackIds).not.toBeNull();
+    expect(keepTrackIds!.size).toBe(2);
+    expect(filteredInit.length).toBeLessThan(initSlice.length);
+
+    // Already-filtered init segment should pass through untouched (keepTrackIds === null).
+    expect(filterFmp4InitSegment(filteredInit).keepTrackIds).toBeNull();
+
+    // Verify moov contains only 2 trak boxes after filtering.
+    let moovStart = -1;
+    let moovEnd = -1;
+    let cursor = 0;
+    while (cursor + 8 <= filteredInit.length) {
+      const size = filteredInit.readUInt32BE(cursor);
+      const type = filteredInit.toString('ascii', cursor + 4, cursor + 8);
+      if (size < 8) break;
+      if (type === 'moov') {
+        moovStart = cursor + 8;
+        moovEnd = cursor + size;
+        break;
+      }
+      cursor += size;
+    }
+    expect(moovStart).toBeGreaterThanOrEqual(0);
+    let trakCount = 0;
+    let childCursor = moovStart;
+    while (childCursor + 8 <= moovEnd) {
+      const size = filteredInit.readUInt32BE(childCursor);
+      const type = filteredInit.toString(
+        'ascii',
+        childCursor + 4,
+        childCursor + 8,
+      );
+      if (size < 8) break;
+      if (type === 'trak') trakCount += 1;
+      childCursor += size;
+    }
+    expect(trakCount).toBe(2);
+
+    const segmentMatches = [
+      ...rewritten.matchAll(/#EXT-X-BYTERANGE:(\d+)@(\d+)/g),
+    ];
+    expect(segmentMatches.length).toBeGreaterThanOrEqual(1);
+
+    const outChunks: Buffer[] = [filteredInit];
+    for (const segMatch of segmentMatches) {
+      const segLen = Number(segMatch[1]);
+      const segOffset = Number(segMatch[2]);
+      const segSlice = rawBytes.subarray(segOffset, segOffset + segLen);
+      const filteredSeg = filterFmp4MediaSegment(segSlice, keepTrackIds!);
+      expect(filteredSeg.length).toBeLessThan(segSlice.length);
+      outChunks.push(filteredSeg);
+    }
+
+    const filteredMp4 = path.join(dir, 'Filtered.mp4');
+    await fs.promises.writeFile(filteredMp4, Buffer.concat(outChunks));
+
+    // Confirm ffmpeg decodes the filtered multi-track->2-track MP4 cleanly without errors.
+    await execFileAsync(ffmpegExe, [
+      '-v',
+      'error',
+      '-i',
+      filteredMp4,
+      '-f',
+      'null',
+      '-',
+    ]);
+  }, 30000);
+
+  test('serializes concurrent RemoteMetadataCache saves without ENOENT', async () => {
+    const dir = await makeTempDir('wcr-cache-race-');
+    const cachePath = path.join(dir, 'smb-metadata-cache.json');
+    const cache = new RemoteMetadataCache(cachePath);
+
+    cache.set('a.mp4', 'v1', {
+      category: 'Manual' as never,
+      duration: 10,
+      start: 0,
+      protected: false,
+      result: true,
+      flavour: 'Retail' as never,
+      combatants: [],
+      overrun: 0,
+    });
+
+    await Promise.all([cache.save(), cache.save(), cache.save(), cache.save()]);
+    const savedRaw = await fs.promises.readFile(cachePath, 'utf-8');
+    expect(JSON.parse(savedRaw)['a.mp4'].version).toBe('v1');
+    expect(JSON.parse(savedRaw)['a.mp4'].metadata.duration).toBe(10);
   });
 });

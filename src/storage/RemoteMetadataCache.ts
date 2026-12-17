@@ -17,6 +17,7 @@ type CacheFileShape = Record<string, RemoteMetadataCacheEntry>;
 export default class RemoteMetadataCache {
   private entries: CacheFileShape = {};
   private loaded = false;
+  private saveQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly cacheFilePath: string) {}
 
@@ -38,17 +39,24 @@ export default class RemoteMetadataCache {
     this.loaded = true;
   }
 
-  public async save(): Promise<void> {
-    const dir = path.dirname(this.cacheFilePath);
-    await fs.promises.mkdir(dir, { recursive: true });
+  public save(): Promise<void> {
+    const runSave = async () => {
+      const dir = path.dirname(this.cacheFilePath);
+      await fs.promises.mkdir(dir, { recursive: true });
 
-    const tmpPath = `${this.cacheFilePath}.part`;
-    await fs.promises.writeFile(
-      tmpPath,
-      JSON.stringify(this.entries, null, 2),
-      'utf-8',
-    );
-    await fs.promises.rename(tmpPath, this.cacheFilePath);
+      const uniqueSuffix = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
+      const tmpPath = `${this.cacheFilePath}.${uniqueSuffix}.part`;
+      await fs.promises.writeFile(
+        tmpPath,
+        JSON.stringify(this.entries, null, 2),
+        'utf-8',
+      );
+      await fs.promises.rename(tmpPath, this.cacheFilePath);
+    };
+
+    const next = this.saveQueue.then(runSave, runSave);
+    this.saveQueue = next.catch(() => {});
+    return next;
   }
 
   /**

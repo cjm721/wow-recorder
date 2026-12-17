@@ -538,3 +538,309 @@ export const generateFmp4HlsManifest = async (
     await handle.close().catch(() => {});
   }
 };
+
+type ParsedTrakMeta = {
+  box: BoxHeader;
+  trackId: number;
+  handlerType: string;
+  enabled: boolean;
+  tkhdOffset: number;
+  tkhdHeaderSize: number;
+};
+
+const inspectTrakMeta = (
+  buf: Buffer,
+  trak: BoxHeader,
+): ParsedTrakMeta | null => {
+  const children = findChildBoxes(
+    buf,
+    trak.offset + trak.headerSize,
+    trak.offset + trak.size,
+  );
+  let trackId = 0;
+  let enabled = false;
+  let handlerType = '';
+  let tkhdOffset = 0;
+  let tkhdHeaderSize = 0;
+
+  for (const child of children) {
+    if (child.type === 'tkhd') {
+      const p = child.offset + child.headerSize;
+      const end = child.offset + child.size;
+      if (p + 24 <= end) {
+        const version = buf.readUInt8(p);
+        const flags = buf.readUInt32BE(p) & 0x00ffffff;
+        enabled = (flags & 0x01) !== 0;
+        trackId =
+          version === 1 ? buf.readUInt32BE(p + 20) : buf.readUInt32BE(p + 12);
+        tkhdOffset = child.offset;
+        tkhdHeaderSize = child.headerSize;
+      }
+    } else if (child.type === 'mdia') {
+      const mdiaChildren = findChildBoxes(
+        buf,
+        child.offset + child.headerSize,
+        child.offset + child.size,
+      );
+      for (const mc of mdiaChildren) {
+        if (mc.type === 'hdlr') {
+          const p = mc.offset + mc.headerSize;
+          if (p + 12 <= mc.offset + mc.size) {
+            handlerType = buf.toString('ascii', p + 8, p + 12);
+          }
+        }
+      }
+    }
+  }
+
+  if (trackId <= 0) {
+    return null;
+  }
+
+  return {
+    box: trak,
+    trackId,
+    handlerType,
+    enabled,
+    tkhdOffset,
+    tkhdHeaderSize,
+  };
+};
+
+const rewriteMvexBox = (
+  buf: Buffer,
+  mvex: BoxHeader,
+  keepTrackIds: Set<number>,
+): Buffer => {
+  const children = findChildBoxes(
+    buf,
+    mvex.offset + mvex.headerSize,
+    mvex.offset + mvex.size,
+  );
+  const keptSlices: Buffer[] = [];
+  for (const child of children) {
+    if (child.type === 'trex') {
+      const p = child.offset + child.headerSize;
+      if (p + 8 <= child.offset + child.size) {
+        const trackId = buf.readUInt32BE(p + 4);
+        if (!keepTrackIds.has(trackId)) {
+          continue;
+        }
+      }
+    }
+    keptSlices.push(buf.subarray(child.offset, child.offset + child.size));
+  }
+
+  const header = Buffer.from(
+    buf.subarray(mvex.offset, mvex.offset + mvex.headerSize),
+  );
+  const payloadLen = keptSlices.reduce((sum, s) => sum + s.length, 0);
+  const totalSize = header.length + payloadLen;
+  header.writeUInt32BE(totalSize, 0);
+  return Buffer.concat([header, ...keptSlices], totalSize);
+};
+
+/**
+ * Chromium's MediaSource (MSE) rejects initialization segments that declare more
+ * than one audio or video track (OBS/noobs writes up to 6 audio tracks by
+ * default). When multiple tracks of a type exist, strip extra `trak`/`trex`
+ * entries from `moov` so MSE receives a valid 1-video + 1-audio init segment.
+ */
+export const filterFmp4InitSegment = (
+  buf: Buffer,
+): { buffer: Buffer; keepTrackIds: Set<number> | null } => {
+  const topBoxes = findChildBoxes(buf, 0, buf.length);
+  const moov = topBoxes.find((b) => b.type === 'moov');
+  if (!moov || moov.headerSize !== 8) {
+    return { buffer: buf, keepTrackIds: null };
+  }
+
+  const moovChildren = findChildBoxes(
+    buf,
+    moov.offset + moov.headerSize,
+    moov.offset + moov.size,
+  );
+  const parsedTraks = new Map<number, ParsedTrakMeta>();
+  const videoTraks: ParsedTrakMeta[] = [];
+  const audioTraks: ParsedTrakMeta[] = [];
+
+  for (const child of moovChildren) {
+    if (child.type !== 'trak') continue;
+    const meta = inspectTrakMeta(buf, child);
+    if (!meta) continue;
+    parsedTraks.set(child.offset, meta);
+    if (meta.handlerType === 'vide') {
+      videoTraks.push(meta);
+    } else if (meta.handlerType === 'soun') {
+      audioTraks.push(meta);
+    }
+  }
+
+  if (videoTraks.length <= 1 && audioTraks.length <= 1) {
+    return { buffer: buf, keepTrackIds: null };
+  }
+
+  const keepTrackIds = new Set<number>();
+  if (videoTraks.length > 0) {
+    const primaryVideo = videoTraks.find((t) => t.enabled) ?? videoTraks[0];
+    keepTrackIds.add(primaryVideo.trackId);
+  }
+  if (audioTraks.length > 0) {
+    const primaryAudio = audioTraks.find((t) => t.enabled) ?? audioTraks[0];
+    keepTrackIds.add(primaryAudio.trackId);
+  }
+
+  const keptMoovChildren: Buffer[] = [];
+  for (const child of moovChildren) {
+    if (child.type === 'trak') {
+      const meta = parsedTraks.get(child.offset);
+      if (meta && !keepTrackIds.has(meta.trackId)) {
+        continue;
+      }
+      const slice = Buffer.from(
+        buf.subarray(child.offset, child.offset + child.size),
+      );
+      if (meta && !meta.enabled && meta.tkhdOffset >= child.offset) {
+        const relFlagsPos =
+          meta.tkhdOffset - child.offset + meta.tkhdHeaderSize;
+        if (relFlagsPos + 4 <= slice.length) {
+          const val = slice.readUInt32BE(relFlagsPos);
+          slice.writeUInt32BE(val | 0x01, relFlagsPos);
+        }
+      }
+      keptMoovChildren.push(slice);
+    } else if (child.type === 'mvex' && child.headerSize === 8) {
+      keptMoovChildren.push(rewriteMvexBox(buf, child, keepTrackIds));
+    } else {
+      keptMoovChildren.push(
+        buf.subarray(child.offset, child.offset + child.size),
+      );
+    }
+  }
+
+  const moovHeader = Buffer.from(
+    buf.subarray(moov.offset, moov.offset + moov.headerSize),
+  );
+  const moovPayloadLen = keptMoovChildren.reduce((s, b) => s + b.length, 0);
+  moovHeader.writeUInt32BE(moovHeader.length + moovPayloadLen, 0);
+  const newMoov = Buffer.concat([moovHeader, ...keptMoovChildren]);
+
+  const outBoxes = topBoxes.map((b) =>
+    b.offset === moov.offset
+      ? newMoov
+      : buf.subarray(b.offset, b.offset + b.size),
+  );
+  return { buffer: Buffer.concat(outBoxes), keepTrackIds };
+};
+
+/**
+ * Strip non-selected `traf` boxes from a `moof+mdat` media fragment to match
+ * `filterFmp4InitSegment`, shifting `trun.data_offset` by the removed `moof`
+ * byte count so `mdat` sample offsets remain intact without copying payloads.
+ */
+export const filterFmp4MediaSegment = (
+  buf: Buffer,
+  keepTrackIds: Set<number>,
+): Buffer => {
+  const topBoxes = findChildBoxes(buf, 0, buf.length);
+  const moof = topBoxes.find((b) => b.type === 'moof');
+  if (!moof || moof.headerSize !== 8) {
+    return buf;
+  }
+
+  const moofChildren = findChildBoxes(
+    buf,
+    moof.offset + moof.headerSize,
+    moof.offset + moof.size,
+  );
+  let removedBytes = 0;
+  const keptChildren: Array<{
+    box: BoxHeader;
+    slice: Buffer;
+    useMoofBase: boolean;
+  }> = [];
+
+  for (const child of moofChildren) {
+    if (child.type !== 'traf') {
+      keptChildren.push({
+        box: child,
+        slice: buf.subarray(child.offset, child.offset + child.size),
+        useMoofBase: false,
+      });
+      continue;
+    }
+
+    const trafChildren = findChildBoxes(
+      buf,
+      child.offset + child.headerSize,
+      child.offset + child.size,
+    );
+    let trackId = 0;
+    let hasBaseDataOffset = false;
+
+    for (const tc of trafChildren) {
+      if (tc.type === 'tfhd') {
+        const p = tc.offset + tc.headerSize;
+        if (p + 8 <= tc.offset + tc.size) {
+          const flags = buf.readUInt32BE(p) & 0x00ffffff;
+          hasBaseDataOffset = (flags & 0x000001) !== 0;
+          trackId = buf.readUInt32BE(p + 4);
+        }
+        break;
+      }
+    }
+
+    if (trackId > 0 && !keepTrackIds.has(trackId)) {
+      removedBytes += child.size;
+      continue;
+    }
+
+    keptChildren.push({
+      box: child,
+      slice: Buffer.from(buf.subarray(child.offset, child.offset + child.size)),
+      useMoofBase: !hasBaseDataOffset,
+    });
+  }
+
+  if (removedBytes === 0) {
+    return buf;
+  }
+
+  for (const entry of keptChildren) {
+    if (entry.box.type !== 'traf' || !entry.useMoofBase) {
+      continue;
+    }
+    const trafChildren = findChildBoxes(
+      entry.slice,
+      entry.box.headerSize,
+      entry.slice.length,
+    );
+    for (const tc of trafChildren) {
+      if (tc.type !== 'trun') continue;
+      const p = tc.offset + tc.headerSize;
+      if (p + 12 <= tc.offset + tc.size) {
+        const flags = entry.slice.readUInt32BE(p) & 0x00ffffff;
+        if ((flags & 0x000001) !== 0) {
+          const oldDataOffset = entry.slice.readInt32BE(p + 8);
+          entry.slice.writeInt32BE(oldDataOffset - removedBytes, p + 8);
+        }
+      }
+    }
+  }
+
+  const moofHeader = Buffer.from(
+    buf.subarray(moof.offset, moof.offset + moof.headerSize),
+  );
+  moofHeader.writeUInt32BE(moof.size - removedBytes, 0);
+  const newMoof = Buffer.concat([
+    moofHeader,
+    ...keptChildren.map((c) => c.slice),
+  ]);
+
+  const outBoxes = topBoxes.map((b) =>
+    b.offset === moof.offset
+      ? newMoof
+      : buf.subarray(b.offset, b.offset + b.size),
+  );
+  return Buffer.concat(outBoxes);
+};

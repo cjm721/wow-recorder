@@ -1081,10 +1081,70 @@ const logAxiosError = (msg: string, error: AxiosError) => {
 };
 
 import {
+  filterFmp4InitSegment,
+  filterFmp4MediaSegment,
+} from '../storage/Fmp4HlsIndexer';
+import {
   parseVodRequestPath,
   resolveMovedVodTarget,
   rewriteHlsManifestForVod,
 } from './vodUrlUtils';
+
+const MAX_FMP4_FILTER_CACHE_ENTRIES = 64;
+const FMP4_INIT_SCAN_BYTES = 65536;
+const fmp4TrackFilterCache = new Map<string, Set<number> | null>();
+
+const readByteRangeSlice = async (
+  filePath: string,
+  start: number,
+  length: number,
+): Promise<Buffer> => {
+  const handle = await fspromise.open(filePath, 'r');
+  try {
+    const buffer = Buffer.alloc(length);
+    let totalRead = 0;
+    while (totalRead < length) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        totalRead,
+        length - totalRead,
+        start + totalRead,
+      );
+      if (bytesRead === 0) break;
+      totalRead += bytesRead;
+    }
+    return totalRead === length ? buffer : buffer.subarray(0, totalRead);
+  } finally {
+    await handle.close();
+  }
+};
+
+const cacheFmp4TrackFilter = (
+  filePath: string,
+  keepTrackIds: Set<number> | null,
+): void => {
+  if (fmp4TrackFilterCache.size >= MAX_FMP4_FILTER_CACHE_ENTRIES) {
+    const oldestKey = fmp4TrackFilterCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      fmp4TrackFilterCache.delete(oldestKey);
+    }
+  }
+  fmp4TrackFilterCache.set(filePath, keepTrackIds);
+};
+
+const resolveFmp4TrackFilter = async (
+  filePath: string,
+  fileSize: number,
+): Promise<Set<number> | null> => {
+  if (fmp4TrackFilterCache.has(filePath)) {
+    return fmp4TrackFilterCache.get(filePath) ?? null;
+  }
+  const scanSize = Math.min(fileSize, FMP4_INIT_SCAN_BYTES);
+  const headerSlice = await readByteRangeSlice(filePath, 0, scanSize);
+  const { keepTrackIds } = filterFmp4InitSegment(headerSlice);
+  cacheFmp4TrackFilter(filePath, keepTrackIds);
+  return keepTrackIds;
+};
 
 const VOD_CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -1254,6 +1314,54 @@ const handleSafeVodRequest = async (request: Request) => {
             'Cache-Control': 'no-cache',
           },
         });
+      }
+
+      const isHlsSegmentRequest =
+        new URL(request.url).searchParams.get('hls') === '1';
+
+      if (isHlsSegmentRequest) {
+        let filteredBuffer: Buffer | null = null;
+
+        if (start === 0) {
+          const slice = await readByteRangeSlice(
+            resolvedMediaPath,
+            0,
+            chunkSize,
+          );
+          const { buffer, keepTrackIds } = filterFmp4InitSegment(slice);
+          cacheFmp4TrackFilter(resolvedMediaPath, keepTrackIds);
+          if (keepTrackIds !== null) {
+            filteredBuffer = buffer;
+          }
+        } else {
+          const keepTrackIds = await resolveFmp4TrackFilter(
+            resolvedMediaPath,
+            fileSize,
+          );
+          if (keepTrackIds !== null) {
+            const slice = await readByteRangeSlice(
+              resolvedMediaPath,
+              start,
+              chunkSize,
+            );
+            filteredBuffer = filterFmp4MediaSegment(slice, keepTrackIds);
+          }
+        }
+
+        if (filteredBuffer !== null) {
+          // Return 200 rather than 206 because stripping extra audio tracks changes
+          // the byte length compared to the requested Range header.
+          return new Response(new Uint8Array(filteredBuffer), {
+            status: 200,
+            headers: {
+              ...VOD_CORS_HEADERS,
+              'Accept-Ranges': 'bytes',
+              'Content-Length': filteredBuffer.length.toString(),
+              'Content-Type': 'video/mp4',
+              'Cache-Control': 'no-cache',
+            },
+          });
+        }
       }
 
       const stream = createReadStream(resolvedMediaPath, { start, end });

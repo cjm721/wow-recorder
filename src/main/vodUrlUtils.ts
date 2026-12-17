@@ -107,7 +107,7 @@ export const rewriteHlsManifestForVod = (
     const targetPath = path.isAbsolute(decoded)
       ? decoded
       : path.join(baseDir, decoded);
-    return `vod://wcr/?path=${encodeURIComponent(targetPath)}`;
+    return `vod://wcr/?path=${encodeURIComponent(targetPath)}&hls=1`;
   };
 
   return manifestText
