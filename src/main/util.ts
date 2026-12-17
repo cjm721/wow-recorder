@@ -1320,48 +1320,57 @@ const handleSafeVodRequest = async (request: Request) => {
         new URL(request.url).searchParams.get('hls') === '1';
 
       if (isHlsSegmentRequest) {
-        let filteredBuffer: Buffer | null = null;
+        const slice = await readByteRangeSlice(
+          resolvedMediaPath,
+          start,
+          chunkSize,
+        );
+
+        let responseBuffer: Buffer;
+        let rewritten = false;
 
         if (start === 0) {
-          const slice = await readByteRangeSlice(
-            resolvedMediaPath,
-            0,
-            chunkSize,
-          );
           const { buffer, keepTrackIds } = filterFmp4InitSegment(slice);
           cacheFmp4TrackFilter(resolvedMediaPath, keepTrackIds);
-          if (keepTrackIds !== null) {
-            filteredBuffer = buffer;
-          }
+          responseBuffer = keepTrackIds !== null ? buffer : slice;
+          rewritten = keepTrackIds !== null;
         } else {
           const keepTrackIds = await resolveFmp4TrackFilter(
             resolvedMediaPath,
             fileSize,
           );
-          if (keepTrackIds !== null) {
-            const slice = await readByteRangeSlice(
-              resolvedMediaPath,
-              start,
-              chunkSize,
-            );
-            filteredBuffer = filterFmp4MediaSegment(slice, keepTrackIds);
-          }
+          const filtered = filterFmp4MediaSegment(slice, keepTrackIds);
+          rewritten = filtered !== slice;
+          responseBuffer = filtered;
         }
 
-        if (filteredBuffer !== null) {
-          // Return 200 rather than 206 because stripping extra audio tracks changes
-          // the byte length compared to the requested Range header.
-          return new Response(new Uint8Array(filteredBuffer), {
+        if (rewritten) {
+          // Return 200 rather than 206 because stripping audio tracks or tfhd
+          // base_data_offset changes the byte length vs the Range header.
+          return new Response(new Uint8Array(responseBuffer), {
             status: 200,
             headers: {
               ...VOD_CORS_HEADERS,
               'Accept-Ranges': 'bytes',
-              'Content-Length': filteredBuffer.length.toString(),
+              'Content-Length': responseBuffer.length.toString(),
               'Content-Type': 'video/mp4',
               'Cache-Control': 'no-cache',
             },
           });
         }
+
+        return new Response(new Uint8Array(responseBuffer), {
+          status: 206,
+          statusText: 'Partial Content',
+          headers: {
+            ...VOD_CORS_HEADERS,
+            'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': chunkSize.toString(),
+            'Content-Type': 'video/mp4',
+            'Cache-Control': 'no-cache',
+          },
+        });
       }
 
       const stream = createReadStream(resolvedMediaPath, { start, end });

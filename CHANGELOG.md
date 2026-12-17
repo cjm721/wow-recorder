@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.10] - 2026-12-17
+### Fixed
+- Normalized `tfhd` `base_data_offset` (`0x000001`) boxes to `default-base-is-moof` (`0x020000`) and adjusted `trun.data_offset` in `filterFmp4MediaSegment` for `&hls=1` byte-range requests so `hls.js` correctly reads sample durations from `libobs`/`Lavf` fragments without hitting `Found no media` / `fragParsingError`.
+
 ## [1.0.9] - 2026-12-17
 ### Fixed
 - Filtered multi-track OBS/noobs fragmented MP4 init and media segments on the fly for `vod://` HLS requests (`&hls=1`) down to 1 video and 1 primary audio track so Chromium MSE playback succeeds without `bufferAppendError` (keeping all tracks intact on disk/SMB).

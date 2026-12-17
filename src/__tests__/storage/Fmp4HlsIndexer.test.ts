@@ -360,6 +360,117 @@ describe('Fmp4HlsIndexer and vod HLS rewriting', () => {
     ]);
   }, 30000);
 
+  test('normalizes tfhd base_data_offset to default-base-is-moof for single and multi-track fMP4', async () => {
+    const ffmpegExe = path.resolve(
+      process.cwd(),
+      'release/app/node_modules/noobs/dist/bin/ffmpeg.exe',
+    );
+    expect(fs.existsSync(ffmpegExe)).toBe(true);
+
+    const dir = await makeTempDir('wcr-hls-bdo-');
+    const mp4Path = path.join(dir, 'BaseDataOffset.mp4');
+
+    // Without +default_base_moof, Lavf writes tfhd flags 0x39 (base_data_offset),
+    // matching libobs/noobs output.
+    await execFileAsync(ffmpegExe, [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=duration=2:size=320x240:rate=30',
+      '-f',
+      'lavfi',
+      '-i',
+      'anullsrc=r=48000:cl=stereo:d=2',
+      '-map',
+      '0:v',
+      '-map',
+      '1:a',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-g',
+      '30',
+      '-c:a',
+      'aac',
+      '-movflags',
+      'frag_keyframe+empty_moov',
+      mp4Path,
+    ]);
+
+    const manifest = await generateFmp4HlsManifest(
+      mp4Path,
+      path.basename(mp4Path),
+    );
+    expect(manifest).not.toBeNull();
+    const mapMatch = manifest!.match(
+      /#EXT-X-MAP:URI="[^"]+",BYTERANGE="(\d+)@(\d+)"/,
+    );
+    expect(mapMatch).not.toBeNull();
+
+    const rawBytes = await fs.promises.readFile(mp4Path);
+    const initSlice = rawBytes.subarray(
+      Number(mapMatch![2]),
+      Number(mapMatch![2]) + Number(mapMatch![1]),
+    );
+    const { buffer: initBuf, keepTrackIds } = filterFmp4InitSegment(initSlice);
+    expect(keepTrackIds).toBeNull();
+
+    const segmentMatches = [
+      ...manifest!.matchAll(/#EXT-X-BYTERANGE:(\d+)@(\d+)/g),
+    ];
+    expect(segmentMatches.length).toBeGreaterThanOrEqual(2);
+
+    const outChunks: Buffer[] = [initBuf];
+    for (const segMatch of segmentMatches) {
+      const segSlice = rawBytes.subarray(
+        Number(segMatch[2]),
+        Number(segMatch[2]) + Number(segMatch[1]),
+      );
+      const normalized = filterFmp4MediaSegment(segSlice, null);
+      expect(normalized.length).toBe(segSlice.length - 16);
+
+      // Verify both kept traf boxes cleared 0x000001 and set 0x020000.
+      const moofSize = normalized.readUInt32BE(0);
+      let pos = 8;
+      let checkedTfhd = 0;
+      while (pos + 8 <= moofSize) {
+        const bSize = normalized.readUInt32BE(pos);
+        const bType = normalized.toString('ascii', pos + 4, pos + 8);
+        if (bType === 'traf') {
+          let tPos = pos + 8;
+          while (tPos + 8 <= pos + bSize) {
+            const cSize = normalized.readUInt32BE(tPos);
+            const cType = normalized.toString('ascii', tPos + 4, tPos + 8);
+            if (cType === 'tfhd') {
+              const tfhdFlags = normalized.readUInt32BE(tPos + 8) & 0x00ffffff;
+              expect(tfhdFlags & 0x000001).toBe(0);
+              expect(tfhdFlags & 0x020000).toBe(0x020000);
+              checkedTfhd += 1;
+            }
+            tPos += cSize;
+          }
+        }
+        pos += bSize;
+      }
+      expect(checkedTfhd).toBe(2);
+      outChunks.push(normalized);
+    }
+
+    const outMp4 = path.join(dir, 'Normalized.mp4');
+    await fs.promises.writeFile(outMp4, Buffer.concat(outChunks));
+    await execFileAsync(ffmpegExe, [
+      '-v',
+      'error',
+      '-i',
+      outMp4,
+      '-f',
+      'null',
+      '-',
+    ]);
+  }, 30000);
+
   test('serializes concurrent RemoteMetadataCache saves without ENOENT', async () => {
     const dir = await makeTempDir('wcr-cache-race-');
     const cachePath = path.join(dir, 'smb-metadata-cache.json');

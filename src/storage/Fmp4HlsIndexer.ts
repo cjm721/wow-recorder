@@ -733,19 +733,42 @@ export const filterFmp4InitSegment = (
   return { buffer: Buffer.concat(outBoxes), keepTrackIds };
 };
 
-/**
- * Strip non-selected `traf` boxes from a `moof+mdat` media fragment to match
- * `filterFmp4InitSegment`, shifting `trun.data_offset` by the removed `moof`
- * byte count so `mdat` sample offsets remain intact without copying payloads.
- */
-export const filterFmp4MediaSegment = (
+const stripTfhdBaseDataOffset = (
+  trafBuf: Buffer,
+  trafBox: BoxHeader,
+  tfhdBox: BoxHeader,
+): Buffer | null => {
+  if (tfhdBox.headerSize !== 8 || trafBox.headerSize !== 8) {
+    return null;
+  }
+  const relTfhdStart = tfhdBox.offset - trafBox.offset;
+  const relPayloadStart = relTfhdStart + tfhdBox.headerSize;
+  if (relPayloadStart + 16 > relTfhdStart + tfhdBox.size) {
+    return null;
+  }
+
+  const versionAndFlags = trafBuf.readUInt32BE(relPayloadStart);
+  const newVersionAndFlags = (versionAndFlags & ~0x000001) | 0x020000;
+
+  // Layout of tfhd payload: [version+flags (4)] [track_ID (4)] [base_data_offset (8)] [...rest]
+  const beforeBdo = trafBuf.subarray(0, relPayloadStart + 8);
+  const afterBdo = trafBuf.subarray(relPayloadStart + 16);
+  const out = Buffer.concat([beforeBdo, afterBdo]);
+
+  // Update version+flags, tfhd box size (-8), and parent traf box size (-8).
+  out.writeUInt32BE(newVersionAndFlags >>> 0, relPayloadStart);
+  out.writeUInt32BE(tfhdBox.size - 8, relTfhdStart);
+  out.writeUInt32BE(trafBox.size - 8, 0);
+  return out;
+};
+
+const rewriteMoofBox = (
   buf: Buffer,
-  keepTrackIds: Set<number>,
-): Buffer => {
-  const topBoxes = findChildBoxes(buf, 0, buf.length);
-  const moof = topBoxes.find((b) => b.type === 'moof');
-  if (!moof || moof.headerSize !== 8) {
-    return buf;
+  moof: BoxHeader,
+  keepTrackIds: Set<number> | null,
+): Buffer | null => {
+  if (moof.headerSize !== 8) {
+    return null;
   }
 
   const moofChildren = findChildBoxes(
@@ -754,8 +777,9 @@ export const filterFmp4MediaSegment = (
     moof.offset + moof.size,
   );
   let removedBytes = 0;
+  let modified = false;
   const keptChildren: Array<{
-    box: BoxHeader;
+    isTraf: boolean;
     slice: Buffer;
     useMoofBase: boolean;
   }> = [];
@@ -763,7 +787,7 @@ export const filterFmp4MediaSegment = (
   for (const child of moofChildren) {
     if (child.type !== 'traf') {
       keptChildren.push({
-        box: child,
+        isTraf: false,
         slice: buf.subarray(child.offset, child.offset + child.size),
         useMoofBase: false,
       });
@@ -776,10 +800,12 @@ export const filterFmp4MediaSegment = (
       child.offset + child.size,
     );
     let trackId = 0;
+    let tfhdBox: BoxHeader | null = null;
     let hasBaseDataOffset = false;
 
     for (const tc of trafChildren) {
       if (tc.type === 'tfhd') {
+        tfhdBox = tc;
         const p = tc.offset + tc.headerSize;
         if (p + 8 <= tc.offset + tc.size) {
           const flags = buf.readUInt32BE(p) & 0x00ffffff;
@@ -790,39 +816,56 @@ export const filterFmp4MediaSegment = (
       }
     }
 
-    if (trackId > 0 && !keepTrackIds.has(trackId)) {
+    if (keepTrackIds && trackId > 0 && !keepTrackIds.has(trackId)) {
       removedBytes += child.size;
+      modified = true;
       continue;
+    }
+
+    let trafSlice: Buffer = Buffer.from(
+      buf.subarray(child.offset, child.offset + child.size),
+    );
+    let useMoofBase = !hasBaseDataOffset;
+
+    // Normalize tfhd base_data_offset (0x01) -> default-base-is-moof (0x020000):
+    // hls.js's getSampleData ignores base_data_offset when reading tfhd.default_sample_duration,
+    // and stripped moofs break file-absolute offsets in MSE.
+    if (hasBaseDataOffset && tfhdBox) {
+      const stripped = stripTfhdBaseDataOffset(trafSlice, child, tfhdBox);
+      if (stripped) {
+        trafSlice = stripped;
+        removedBytes += 8;
+        modified = true;
+        useMoofBase = true;
+      }
     }
 
     keptChildren.push({
-      box: child,
-      slice: Buffer.from(buf.subarray(child.offset, child.offset + child.size)),
-      useMoofBase: !hasBaseDataOffset,
+      isTraf: true,
+      slice: trafSlice,
+      useMoofBase,
     });
   }
 
-  if (removedBytes === 0) {
-    return buf;
+  if (!modified) {
+    return null;
   }
 
-  for (const entry of keptChildren) {
-    if (entry.box.type !== 'traf' || !entry.useMoofBase) {
-      continue;
-    }
-    const trafChildren = findChildBoxes(
-      entry.slice,
-      entry.box.headerSize,
-      entry.slice.length,
-    );
-    for (const tc of trafChildren) {
-      if (tc.type !== 'trun') continue;
-      const p = tc.offset + tc.headerSize;
-      if (p + 12 <= tc.offset + tc.size) {
-        const flags = entry.slice.readUInt32BE(p) & 0x00ffffff;
-        if ((flags & 0x000001) !== 0) {
-          const oldDataOffset = entry.slice.readInt32BE(p + 8);
-          entry.slice.writeInt32BE(oldDataOffset - removedBytes, p + 8);
+  if (removedBytes > 0) {
+    for (const entry of keptChildren) {
+      if (!entry.isTraf || !entry.useMoofBase) {
+        continue;
+      }
+      const trafChildren = findChildBoxes(entry.slice, 8, entry.slice.length);
+      for (const tc of trafChildren) {
+        if (tc.type !== 'trun') continue;
+        const p = tc.offset + tc.headerSize;
+        if (p + 12 <= tc.offset + tc.size) {
+          const flags = entry.slice.readUInt32BE(p) & 0x00ffffff;
+          if ((flags & 0x000001) !== 0) {
+            const oldDataOffset = entry.slice.readInt32BE(p + 8);
+            entry.slice.writeInt32BE(oldDataOffset - removedBytes, p + 8);
+          }
         }
       }
     }
@@ -832,15 +875,31 @@ export const filterFmp4MediaSegment = (
     buf.subarray(moof.offset, moof.offset + moof.headerSize),
   );
   moofHeader.writeUInt32BE(moof.size - removedBytes, 0);
-  const newMoof = Buffer.concat([
-    moofHeader,
-    ...keptChildren.map((c) => c.slice),
-  ]);
+  return Buffer.concat([moofHeader, ...keptChildren.map((c) => c.slice)]);
+};
 
-  const outBoxes = topBoxes.map((b) =>
-    b.offset === moof.offset
-      ? newMoof
-      : buf.subarray(b.offset, b.offset + b.size),
-  );
-  return Buffer.concat(outBoxes);
+/**
+ * Rewrite `moof+mdat` media fragments for MSE/hls.js playback: strip
+ * non-selected `traf` boxes (when `keepTrackIds` is set), normalize
+ * `tfhd` `base_data_offset` to `default-base-is-moof`, and shift
+ * `trun.data_offset` by the removed `moof` byte count.
+ */
+export const filterFmp4MediaSegment = (
+  buf: Buffer,
+  keepTrackIds: Set<number> | null,
+): Buffer => {
+  const topBoxes = findChildBoxes(buf, 0, buf.length);
+  let anyChanged = false;
+  const outBoxes = topBoxes.map((b) => {
+    if (b.type === 'moof') {
+      const rewritten = rewriteMoofBox(buf, b, keepTrackIds);
+      if (rewritten) {
+        anyChanged = true;
+        return rewritten;
+      }
+    }
+    return buf.subarray(b.offset, b.offset + b.size);
+  });
+
+  return anyChanged ? Buffer.concat(outBoxes) : buf;
 };
