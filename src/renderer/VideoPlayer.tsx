@@ -156,7 +156,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     },
   }));
 
-  const numReady = useRef<number>(0);
+  const readyPlayers = useRef<Set<number>>(new Set());
   const progressSlider = useRef<HTMLSpanElement>(null);
 
   // Progress is in seconds. Strictly it is the position of the
@@ -746,7 +746,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     if (multiPlayerMode) {
       // Force a pause in multi player mode to avoid any risk of video
       // desync or weird slider behaviour.
-      numReady.current = 0;
+      readyPlayers.current.clear();
       setSpinner(true);
       setPlaying(false);
     }
@@ -764,14 +764,15 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   };
 
   /**
-   * Handle the onReady event. This is fired by each player when it is ready
-   * to play, shortly after initial mount and also on completion of a seek.
+   * Handle player readiness events. This is fired by each player when it is
+   * ready to play (or seeks/resumes) and dismisses the loading backdrop once
+   * all active viewpoints have reported ready.
    */
-  const onReady = () => {
-    numReady.current++;
+  const onReady = (playerIndex: number) => {
+    readyPlayers.current.add(playerIndex);
     const check = instantReplay ? 1 : videos.length;
 
-    if (numReady.current < check) {
+    if (readyPlayers.current.size < check) {
       // Don't react until all the players have emitted a ready event.
       return;
     }
@@ -855,8 +856,10 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   // Queued media events may describe a playback state that has already changed.
   const onPlay = (
     primary: boolean,
+    index: number,
     event: React.SyntheticEvent<HTMLVideoElement>,
   ) => {
+    onReady(index);
     if (primary && !event.currentTarget.paused) {
       setPlaying(true);
       startProgressBarSync();
@@ -942,11 +945,14 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         onDurationChange={primary ? onDurationChange : undefined}
         onClick={togglePlaying}
         onDoubleClick={toggleFullscreen}
-        onPlay={(event) => onPlay(primary, event)}
+        onPlay={(event) => onPlay(primary, index, event)}
+        onPlaying={() => onReady(index)}
+        onCanPlay={() => onReady(index)}
+        onLoadedData={() => onReady(index)}
         onPause={(event) => onPause(primary, event)}
         onEnded={(event) => onEnded(primary, event)}
-        onReady={onReady}
-        onSeeked={onReady}
+        onReady={() => onReady(index)}
+        onSeeked={() => onReady(index)}
         onError={onError}
       />
     );

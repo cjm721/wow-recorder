@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.11] - 2026-12-17
+### Fixed
+- Dismissed the `VideoPlayer` loading overlay on `loadeddata`, `canplay`, `playing`, and `play` events (tracking per-player readiness in a `Set` so multi-viewpoint sync still waits for all players) so HLS playback no longer keeps the tinted loading backdrop over playing video.
+
 ## [1.0.10] - 2026-12-17
 ### Fixed
 - Normalized `tfhd` `base_data_offset` (`0x000001`) boxes to `default-base-is-moof` (`0x020000`) and adjusted `trun.data_offset` in `filterFmp4MediaSegment` for `&hls=1` byte-range requests so `hls.js` correctly reads sample durations from `libobs`/`Lavf` fragments without hitting `Found no media` / `fragParsingError`.
