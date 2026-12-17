@@ -344,11 +344,25 @@ describe('SmbLiveUploader', () => {
     expect(finalJson.live).toBe(false);
     expect(finalJson.size).toBe(fullBuf.length);
 
-    // LIVE/ should retain only the redirect marker so active viewers finish seamlessly.
+    // LIVE/ should retain only the share-relative redirect marker so viewers
+    // using different drive letters or UNC roots finish seamlessly.
     const liveEntries = await fs.promises.readdir(liveDir);
     expect(liveEntries).toEqual([
       'Thrall-Illidan - obs - Live Boss.moved.json',
     ]);
+    const redirectJson = JSON.parse(
+      await fs.promises.readFile(
+        path.join(liveDir, 'Thrall-Illidan - obs - Live Boss.moved.json'),
+        'utf-8',
+      ),
+    ) as { mp4RelPath?: string; m3u8RelPath?: string; mp4Path?: string };
+    expect(redirectJson.mp4RelPath).toBe(
+      'Thrall-Illidan/2026-12-17 - Live Boss (Kill).mp4',
+    );
+    expect(redirectJson.m3u8RelPath).toBe(
+      'Thrall-Illidan/2026-12-17 - Live Boss (Kill).m3u8',
+    );
+    expect(redirectJson.mp4Path).toBeUndefined();
     expect(await resolveMovedVodTarget(liveMp4Path)).toBe(finalMp4Path);
     expect(await resolveMovedVodTarget(liveM3u8Path)).toBe(finalM3u8Path);
   });

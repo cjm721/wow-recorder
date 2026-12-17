@@ -273,6 +273,41 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
           (rv) => resolvedRemoteSources[rv.uniqueId] || rv.videoSource,
         );
 
+  const primarySrc = srcs[0] || '';
+  useEffect(() => {
+    if (!/\.m3u8($|\?|#)/i.test(primarySrc)) {
+      return undefined;
+    }
+
+    type HlsApiLike = {
+      on?: (event: string, cb: (_ev: unknown, data: unknown) => void) => void;
+      off?: (event: string, cb: (_ev: unknown, data: unknown) => void) => void;
+    };
+
+    let disposed = false;
+    let attachedApi: HlsApiLike | undefined;
+    const onHlsError = (_ev: unknown, data: unknown) => {
+      console.error('[VideoPlayer] HLS error:', data);
+    };
+
+    const attach = () => {
+      if (disposed) return;
+      const el = player1.current as unknown as { api?: HlsApiLike } | null;
+      const api = el?.api;
+      if (api?.on) {
+        attachedApi = api;
+        api.on('hlsError', onHlsError);
+      }
+    };
+
+    const timer = window.setTimeout(attach, 50);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      attachedApi?.off?.('hlsError', onHlsError);
+    };
+  }, [primarySrc]);
+
   // Read and store the video player state of 'volume' and 'muted' so that we may
   // restore it when selecting a different video. This config gets stored as a
   // variable in the main process that we update and retrieve, but is not written
@@ -779,6 +814,11 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   /**
    * Returns the progress slider for the video controls.
    */
+  const safeDuration =
+    Number.isFinite(duration) && duration > 0
+      ? duration
+      : Math.max(progress, 1);
+
   const renderProgressSlider = () => {
     const sx = clipMode ? getProgressClipSliderSx() : getProgressSliderSx();
 
@@ -805,7 +845,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
           // arrow keys seek as if the video player is in focus.
           e.preventDefault();
         }}
-        max={duration}
+        max={safeDuration}
         marks={marks}
         step={0.01}
       />

@@ -2,6 +2,8 @@ import fs from 'fs';
 import path from 'path';
 
 export type MovedVodRedirect = {
+  mp4RelPath?: string;
+  m3u8RelPath?: string;
   mp4Path?: string;
   m3u8Path?: string;
   createdAt?: number;
@@ -9,7 +11,8 @@ export type MovedVodRedirect = {
 
 /**
  * Look up a `.moved.json` marker written when a staged `LIVE/` stream moved
- * to its finalized character folder, so active viewers don't fail mid-stream.
+ * to its finalized character folder, resolving share-relative paths against
+ * the viewer's own SMB root so different drive letters or UNC paths work.
  */
 export const resolveMovedVodTarget = async (
   requestedPath: string,
@@ -20,17 +23,32 @@ export const resolveMovedVodTarget = async (
     return null;
   }
 
+  const liveDir = path.dirname(requestedPath);
+  const shareRoot = path.dirname(liveDir);
   const stem = path.basename(requestedPath, ext);
-  const redirectPath = path.join(
-    path.dirname(requestedPath),
-    `${stem}.moved.json`,
-  );
+  const redirectPath = path.join(liveDir, `${stem}.moved.json`);
 
   try {
     const raw = await fs.promises.readFile(redirectPath, 'utf-8');
     const parsed = JSON.parse(raw) as MovedVodRedirect;
-    const target = lowerExt === '.m3u8' ? parsed.m3u8Path : parsed.mp4Path;
-    return target && path.isAbsolute(target) ? target : null;
+    const relTarget =
+      lowerExt === '.m3u8' ? parsed.m3u8RelPath : parsed.mp4RelPath;
+
+    if (relTarget && !path.isAbsolute(relTarget)) {
+      const resolved = path.resolve(shareRoot, relTarget);
+      const relCheck = path.relative(shareRoot, resolved);
+      if (
+        relCheck &&
+        !relCheck.startsWith('..') &&
+        !path.isAbsolute(relCheck)
+      ) {
+        return resolved;
+      }
+    }
+
+    const legacyTarget =
+      lowerExt === '.m3u8' ? parsed.m3u8Path : parsed.mp4Path;
+    return legacyTarget && path.isAbsolute(legacyTarget) ? legacyTarget : null;
   } catch {
     return null;
   }

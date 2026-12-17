@@ -1325,8 +1325,17 @@ const isSameViewpoint = (a: RendererVideo, b: RendererVideo) => {
     return a.player._GUID === b.player._GUID;
   }
 
+  if (a.player?._name && b.player?._name) {
+    return a.player._name === b.player._name;
+  }
+
+  // Manual recordings have no combat-log player; match by start timestamp.
   return Boolean(
-    a.player?._name && b.player?._name && a.player._name === b.player._name,
+    a.category === VideoCategory.Manual &&
+      b.category === VideoCategory.Manual &&
+      a.start !== undefined &&
+      b.start !== undefined &&
+      Math.abs(a.start - b.start) <= 5000,
   );
 };
 

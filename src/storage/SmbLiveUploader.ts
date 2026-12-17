@@ -312,17 +312,33 @@ export default class SmbLiveUploader {
         }
 
         const liveStem = path.basename(session.mp4WritePath, '.mp4');
+        const shareRoot = path.dirname(session.targetDir);
+        const toShareRel = (targetPath: string) =>
+          path.relative(shareRoot, targetPath).replace(/\\/g, '/');
+        const mp4RelPath = toShareRel(finalMp4Path);
+        const m3u8RelPath = playlistWritten
+          ? toShareRel(finalM3u8Path)
+          : undefined;
+        const redirectPayload =
+          !mp4RelPath.startsWith('..') && !path.isAbsolute(mp4RelPath)
+            ? {
+                mp4RelPath,
+                m3u8RelPath,
+                createdAt: Date.now(),
+              }
+            : {
+                mp4Path: finalMp4Path,
+                m3u8Path: playlistWritten ? finalM3u8Path : undefined,
+                createdAt: Date.now(),
+              };
+
         const redirectPath = path.join(
           session.targetDir,
           `${liveStem}.moved.json`,
         );
         await writeFileAtomic(
           redirectPath,
-          JSON.stringify({
-            mp4Path: finalMp4Path,
-            m3u8Path: playlistWritten ? finalM3u8Path : undefined,
-            createdAt: Date.now(),
-          }),
+          JSON.stringify(redirectPayload),
         ).catch((err) => {
           console.warn(
             '[SmbLiveUploader] Failed writing live redirect marker:',

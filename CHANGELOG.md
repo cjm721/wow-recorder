@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.8] - 2026-12-17
+### Fixed
+- Added `OPTIONS` preflight, `HEAD`, `Access-Control-Allow-Headers: Range`, and `Access-Control-Expose-Headers` handling in `handleSafeVodRequest` so `vod://` byte-range HLS requests from `hls.js` aren't blocked by CORS.
+- Stored share-relative paths (`mp4RelPath`, `m3u8RelPath`) in `LIVE\*.moved.json` redirects so viewers using different SMB drive letters or UNC paths follow moved live streams without `UNKNOWN` path errors.
+- Fixed `isSameViewpoint` matching for `Manual` recordings without combat-log `player` metadata and guarded the player progress slider against `Infinity` live durations while logging `hlsError` diagnostics.
+
 ## [1.0.7] - 2026-12-17
 ### Added
 - Added byte-range HLS v7 streaming (`Fmp4HlsIndexer`, `.m3u8` sidecars, and `vod://` URL rewriting) so SMB recordings stream and seek over SMB without downloading the entire MP4 first.

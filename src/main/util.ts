@@ -1086,11 +1086,27 @@ import {
   rewriteHlsManifestForVod,
 } from './vodUrlUtils';
 
+const VOD_CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  'Access-Control-Allow-Headers': 'Range',
+  'Access-Control-Expose-Headers':
+    'Content-Range, Content-Length, Accept-Ranges',
+  'Access-Control-Max-Age': '86400',
+};
+
 /**
  * Custom protocol that enables the frontend to request MP4 files from disk.
  */
 const handleSafeVodRequest = async (request: Request) => {
   try {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: VOD_CORS_HEADERS,
+      });
+    }
+
     const requestUrl = parseVodRequestPath(request.url.toString());
 
     if (!requestUrl) {
@@ -1158,9 +1174,9 @@ const handleSafeVodRequest = async (request: Request) => {
       return new Response(rewritten, {
         status: 200,
         headers: {
+          ...VOD_CORS_HEADERS,
           'Content-Type': 'application/vnd.apple.mpegurl',
           'Cache-Control': 'no-cache',
-          'Access-Control-Allow-Origin': '*',
         },
       });
     }
@@ -1225,6 +1241,21 @@ const handleSafeVodRequest = async (request: Request) => {
       }
 
       const chunkSize = end - start + 1;
+      if (request.method === 'HEAD') {
+        return new Response(null, {
+          status: 206,
+          statusText: 'Partial Content',
+          headers: {
+            ...VOD_CORS_HEADERS,
+            'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': chunkSize.toString(),
+            'Content-Type': 'video/mp4',
+            'Cache-Control': 'no-cache',
+          },
+        });
+      }
+
       const stream = createReadStream(resolvedMediaPath, { start, end });
       const body = Readable.toWeb(stream);
 
@@ -1232,12 +1263,23 @@ const handleSafeVodRequest = async (request: Request) => {
         status: 206,
         statusText: 'Partial Content',
         headers: {
+          ...VOD_CORS_HEADERS,
           'Content-Range': `bytes ${start}-${end}/${fileSize}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': chunkSize.toString(),
           'Content-Type': 'video/mp4',
           'Cache-Control': 'no-cache',
-          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    } else if (request.method === 'HEAD') {
+      return new Response(null, {
+        status: 200,
+        headers: {
+          ...VOD_CORS_HEADERS,
+          'Content-Length': fileSize.toString(),
+          'Accept-Ranges': 'bytes',
+          'Content-Type': 'video/mp4',
+          'Cache-Control': 'no-cache',
         },
       });
     } else {
@@ -1247,11 +1289,11 @@ const handleSafeVodRequest = async (request: Request) => {
       return new Response(body as ReadableStream<Uint8Array>, {
         status: 200,
         headers: {
+          ...VOD_CORS_HEADERS,
           'Content-Length': fileSize.toString(),
           'Accept-Ranges': 'bytes',
           'Content-Type': 'video/mp4',
           'Cache-Control': 'no-cache',
-          'Access-Control-Allow-Origin': '*',
         },
       });
     }
