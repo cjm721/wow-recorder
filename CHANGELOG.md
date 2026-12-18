@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.12] - 2026-12-18
+### Fixed
+- Disabled `hls-video-element`'s `liveDurationInfinity` override and removed `liveMaxLatencyDurationCount` so live HLS streams track finite growing duration (`hlsLevelUpdated` + `onDurationChange`) and support full DVR scrubbing back from the live edge without snapping back.
+- Synced slider progress cleanly on `seekAllPlayers`, `onSeeked`, `onTimeUpdate`, and `End` key seeks.
+
 ## [1.0.11] - 2026-12-17
 ### Fixed
 - Dismissed the `VideoPlayer` loading overlay on `loadeddata`, `canplay`, `playing`, and `play` events (tracking per-player readiness in a `Set` so multi-viewpoint sync still waits for all players) so HLS playback no longer keeps the tinted loading backdrop over playing video.

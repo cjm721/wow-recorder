@@ -145,8 +145,10 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   };
 
   const seekAllPlayers = (seconds: number) => {
-    players.forEach((p) => seekPlayer(p, seconds));
-    persistentProgressRef.current = seconds;
+    const safeSeconds = Math.max(0, seconds);
+    players.forEach((p) => seekPlayer(p, safeSeconds));
+    persistentProgressRef.current = safeSeconds;
+    setProgress(safeSeconds);
   };
 
   // Allows triggering seek from outside the component.
@@ -286,25 +288,59 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
 
     let disposed = false;
     let attachedApi: HlsApiLike | undefined;
+    let timer: number | undefined;
+    let attempts = 0;
+
     const onHlsError = (_ev: unknown, data: unknown) => {
       console.error('[VideoPlayer] HLS error:', data);
     };
 
+    const onLevelUpdated = (_ev: unknown, data: unknown) => {
+      const details = (
+        data as { details?: { edge?: number; totalduration?: number } }
+      )?.details;
+      const edge = details?.edge;
+      const nextDuration =
+        typeof edge === 'number' && Number.isFinite(edge) && edge > 0
+          ? edge
+          : details?.totalduration;
+      if (
+        typeof nextDuration === 'number' &&
+        Number.isFinite(nextDuration) &&
+        nextDuration > 0
+      ) {
+        setDuration((prev) =>
+          !Number.isFinite(prev) || Math.abs(prev - nextDuration) > 0.05
+            ? nextDuration
+            : prev,
+        );
+      }
+    };
+
     const attach = () => {
-      if (disposed) return;
+      if (disposed || attachedApi) return;
       const el = player1.current as unknown as { api?: HlsApiLike } | null;
       const api = el?.api;
       if (api?.on) {
         attachedApi = api;
         api.on('hlsError', onHlsError);
+        api.on('hlsLevelUpdated', onLevelUpdated);
+        return;
+      }
+      if (attempts < 40) {
+        attempts += 1;
+        timer = window.setTimeout(attach, 50);
       }
     };
 
-    const timer = window.setTimeout(attach, 50);
+    timer = window.setTimeout(attach, 50);
     return () => {
       disposed = true;
-      window.clearTimeout(timer);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
       attachedApi?.off?.('hlsError', onHlsError);
+      attachedApi?.off?.('hlsLevelUpdated', onLevelUpdated);
     };
   }, [primarySrc]);
 
@@ -644,11 +680,14 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
   };
 
   const onDurationChange = () => {
-    if (!player1.current || Number.isNaN(player1.current.duration)) {
+    if (!player1.current) {
       return;
     }
 
-    setDuration(player1.current.duration);
+    const nextDuration = player1.current.duration;
+    if (Number.isFinite(nextDuration) && nextDuration > 0) {
+      setDuration(nextDuration);
+    }
 
     if (instantReplay) {
       setRefreshingInstantReplay(false);
@@ -787,6 +826,26 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     }
   };
 
+  const syncProgressFromPrimary = () => {
+    if (
+      isDragging.current ||
+      !player1.current ||
+      player1.current.seeking ||
+      !Number.isFinite(player1.current.currentTime)
+    ) {
+      return;
+    }
+    setProgress(player1.current.currentTime);
+    persistentProgressRef.current = player1.current.currentTime;
+  };
+
+  const onSeeked = (primary: boolean, playerIndex: number) => {
+    onReady(playerIndex);
+    if (primary) {
+      syncProgressFromPrimary();
+    }
+  };
+
   /**
    * A video player error. Maybe should pass this through to the actual
    * log file for debug sake? Occasionally see R2 give a 503 when loading
@@ -916,10 +975,13 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     }
 
     const hlsConfig: Record<string, unknown> = {
+      // hls-video-element defaults liveDurationInfinity to true, which pins
+      // HTMLVideoElement.duration at Infinity and breaks seekable scrubbing.
+      ...(isM3u8 ? { liveDurationInfinity: false } : {}),
       ...(initialStartPos > 0 ? { startPosition: initialStartPos } : {}),
-      ...(isLiveStream
-        ? { liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5 }
-        : {}),
+      // Start near the live edge without forcing liveMaxLatencyDurationCount
+      // so viewers can scrub back anywhere in the EVENT timeline freely.
+      ...(isLiveStream ? { liveSyncDurationCount: 2 } : {}),
     };
 
     const playerConfig =
@@ -943,6 +1005,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         muted={primary ? muted : true}
         playbackRate={playbackRate}
         onDurationChange={primary ? onDurationChange : undefined}
+        onTimeUpdate={primary ? syncProgressFromPrimary : undefined}
         onClick={togglePlaying}
         onDoubleClick={toggleFullscreen}
         onPlay={(event) => onPlay(primary, index, event)}
@@ -952,7 +1015,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         onPause={(event) => onPause(primary, event)}
         onEnded={(event) => onEnded(primary, event)}
         onReady={() => onReady(index)}
-        onSeeked={() => onReady(index)}
+        onSeeked={() => onSeeked(primary, index)}
         onError={onError}
       />
     );
@@ -1638,9 +1701,11 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     }
 
     if (e.key === 'End') {
-      const duration = player1.current.duration;
-      seekAllPlayers(duration);
-      setProgress(duration);
+      const targetDuration = Number.isFinite(player1.current.duration)
+        ? player1.current.duration
+        : duration;
+      seekAllPlayers(targetDuration);
+      setProgress(targetDuration);
     }
 
     if (e.key === '>') {
