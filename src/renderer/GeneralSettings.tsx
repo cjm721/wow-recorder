@@ -2,7 +2,7 @@ import * as React from 'react';
 import { configSchema } from 'config/configSchema';
 import { AppState, RecStatus } from 'main/types';
 import { useEffect, useRef, useState } from 'react';
-import { HardDrive, Info, Trash2 } from 'lucide-react';
+import { HardDrive, Info, Play, Trash2 } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { setConfigValues, useSettings } from './useSettings';
 import { pathSelect } from './rendererutils';
@@ -39,6 +39,7 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
   const [config, setConfig] = useSettings();
   const { toast } = useToast();
   const [deletingUploaded, setDeletingUploaded] = useState(false);
+  const [runningStorageScan, setRunningStorageScan] = useState(false);
 
   const initialRender = useRef(true);
 
@@ -397,6 +398,122 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     }
   };
 
+  const handleRunStorageScan = async () => {
+    setRunningStorageScan(true);
+
+    try {
+      const result = await ipc.runDiskStorageScan();
+      const title = getLocalePhrase(language, Phrase.RunStorageScanDoneTitle);
+
+      if (!result.ok) {
+        const description =
+          result.reason === 'no-limit'
+            ? getLocalePhrase(language, Phrase.RunStorageScanNoLimitText)
+            : getLocalePhrase(
+                language,
+                Phrase.DeleteAllUploadedUnavailableText,
+              );
+        toast({
+          variant: 'destructive',
+          title,
+          description,
+        });
+        return;
+      }
+
+      if (result.reason === 'under-limit') {
+        toast({
+          title,
+          description: getLocalePhrase(
+            language,
+            Phrase.RunStorageScanUnderLimitText,
+          ),
+        });
+        return;
+      }
+
+      if (result.deletedCount === 0) {
+        toast({
+          title,
+          description: getLocalePhrase(
+            language,
+            Phrase.RunStorageScanNoMatchText,
+          ),
+        });
+        return;
+      }
+
+      const freedGb = (result.freedBytes / 1024 ** 3).toFixed(2);
+      toast({
+        title,
+        description: `${result.deletedCount} local video(s) deleted (${freedGb} GB freed).`,
+      });
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: getLocalePhrase(language, Phrase.RunStorageScanDoneTitle),
+        description: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setRunningStorageScan(false);
+    }
+  };
+
+  const renderConfirmActionButton = (options: {
+    tooltip: string;
+    buttonText: string;
+    confirmText: string;
+    dialogBody: React.ReactNode;
+    icon: React.ReactNode;
+    disabled: boolean;
+    busy: boolean;
+    variant: 'destructive' | 'outline';
+    onConfirm: () => void;
+  }) => (
+    <Tooltip content={options.tooltip} side="top">
+      <div>
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              variant={options.variant}
+              size="sm"
+              disabled={options.disabled}
+            >
+              {options.icon}
+              {options.buttonText}
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {getLocalePhrase(language, Phrase.AreYouSure)}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="text-sm flex flex-col gap-y-2">
+              {options.dialogBody}
+            </div>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="ghost">
+                  {getLocalePhrase(language, Phrase.CancelTooltip)}
+                </Button>
+              </DialogClose>
+              <DialogClose asChild>
+                <Button
+                  variant="destructive"
+                  onClick={options.onConfirm}
+                  disabled={options.busy}
+                >
+                  {options.confirmText}
+                </Button>
+              </DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </Tooltip>
+  );
+
   const getStorageLimitUploadedOnlySwitch = () => {
     if (isComponentDisabled()) {
       return <></>;
@@ -426,57 +543,26 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
             name="storageLimitUploadedOnly"
             onCheckedChange={setStorageLimitUploadedOnly}
           />
-          <Tooltip
-            content={getLocalePhrase(language, Phrase.DeleteAllUploadedTooltip)}
-            side="top"
-          >
-            <div>
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={deletingUploaded || !canDeleteUploaded}
-                  >
-                    <Trash2 size={14} className="mr-1.5" />
-                    {getLocalePhrase(language, Phrase.DeleteAllUploadedButton)}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>
-                      {getLocalePhrase(language, Phrase.AreYouSure)}
-                    </DialogTitle>
-                  </DialogHeader>
-                  <div className="text-sm">
-                    {getLocalePhrase(
-                      language,
-                      Phrase.DeleteAllUploadedDialogText,
-                    )}
-                  </div>
-                  <DialogFooter>
-                    <DialogClose asChild>
-                      <Button variant="ghost">
-                        {getLocalePhrase(language, Phrase.CancelTooltip)}
-                      </Button>
-                    </DialogClose>
-                    <DialogClose asChild>
-                      <Button
-                        variant="destructive"
-                        onClick={handleDeleteAllUploaded}
-                        disabled={deletingUploaded}
-                      >
-                        {getLocalePhrase(
-                          language,
-                          Phrase.DeleteAllUploadedConfirmButton,
-                        )}
-                      </Button>
-                    </DialogClose>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            </div>
-          </Tooltip>
+          {renderConfirmActionButton({
+            tooltip: getLocalePhrase(language, Phrase.DeleteAllUploadedTooltip),
+            buttonText: getLocalePhrase(
+              language,
+              Phrase.DeleteAllUploadedButton,
+            ),
+            confirmText: getLocalePhrase(
+              language,
+              Phrase.DeleteAllUploadedConfirmButton,
+            ),
+            dialogBody: getLocalePhrase(
+              language,
+              Phrase.DeleteAllUploadedDialogText,
+            ),
+            icon: <Trash2 size={14} className="mr-1.5" />,
+            disabled: deletingUploaded || !canDeleteUploaded,
+            busy: deletingUploaded,
+            variant: 'destructive',
+            onConfirm: handleDeleteAllUploaded,
+          })}
         </div>
       </div>
     );
@@ -486,6 +572,11 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     if (isComponentDisabled()) {
       return <></>;
     }
+
+    const canDeleteUploaded =
+      appState.cloudStatus.enabled && appState.cloudStatus.authenticated;
+    const canRunStorageScan =
+      !config.storageLimitUploadedOnly || canDeleteUploaded;
 
     return (
       <div className="flex flex-col">
@@ -501,13 +592,41 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
             <Info size={20} className="inline-flex ml-2" />
           </Tooltip>
         </Label>
-        <div className="flex h-10 items-center">
+        <div className="flex h-10 items-center gap-x-3">
           <Switch
             checked={Boolean(config.storageLimit)}
             id="storageLimit"
             name="storageLimit"
             onCheckedChange={setStorageLimit}
           />
+          {renderConfirmActionButton({
+            tooltip: getLocalePhrase(language, Phrase.RunStorageScanTooltip),
+            buttonText: getLocalePhrase(language, Phrase.RunStorageScanButton),
+            confirmText: getLocalePhrase(
+              language,
+              Phrase.RunStorageScanConfirmButton,
+            ),
+            dialogBody: (
+              <>
+                <p>
+                  {getLocalePhrase(language, Phrase.RunStorageScanDialogText)}
+                </p>
+                <p className="text-muted-foreground">
+                  {config.storageLimitUploadedOnly
+                    ? getLocalePhrase(
+                        language,
+                        Phrase.RunStorageScanUploadedOnlyNote,
+                      )
+                    : getLocalePhrase(language, Phrase.RunStorageScanAllNote)}
+                </p>
+              </>
+            ),
+            icon: <Play size={14} className="mr-1.5" />,
+            disabled: runningStorageScan || !canRunStorageScan,
+            busy: runningStorageScan,
+            variant: 'outline',
+            onConfirm: handleRunStorageScan,
+          })}
         </div>
       </div>
     );

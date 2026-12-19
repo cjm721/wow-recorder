@@ -13,8 +13,8 @@ const FRENCH: Translations = {
   [Phrase.ClassicLogPathDescription]: 'Emplacement du dossier des logs de World of Warcraft pour votre installation classic, par ex. "D:\\World of Warcraft\\_classic_\\Logs".',
   [Phrase.ClassicPtrLogPathDescription]: 'Emplacement du dossier des logs de World of Warcraft pour votre installation classic PTR, par ex. "D:\\World of Warcraft\\_classic_ptr_\\Logs". ',
   [Phrase.EraLogPathDescription]: 'Emplacement du dossier des logs de World of Warcraft pour votre installation classic era, par ex. "D:\\World of Warcraft\\_classic_era_\\Logs".',
-  [Phrase.StorageLimitLabel]: 'Limiter le stockage disque',
-  [Phrase.StorageLimitDescription]: 'Applique une limite de taille au stockage des vidéos. Activez cette option pour supprimer automatiquement les anciennes vidéos lorsque la limite est atteinte. Si elle est désactivée, vous devez gérer l\'espace disque manuellement.',
+  [Phrase.StorageLimitLabel]: 'Supprimer automatiquement les plus anciennes',
+  [Phrase.StorageLimitDescription]: 'Applique le stockage disque maximal et supprime automatiquement les plus anciens enregistrements non protégés lorsque la limite est atteinte. Si désactivé, aucun nettoyage automatique n’est effectué.',
   [Phrase.MaxStorageDescription]: 'Espace de stockage vidéo maximal que l\'application peut utiliser.',
   [Phrase.MonitorIndexDescription]: 'L\'écran à enregistrer. Uniquement applicable si la capture d\'écran est sélectionnée.',
   [Phrase.SelectedCategoryDescription]: 'Dernière catégorie de vidéos sélectionnée dans l\'interface.',
@@ -623,6 +623,16 @@ const FRENCH: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: 'Nettoyage des enregistrements envoyés',
   [Phrase.DeleteAllUploadedUnavailableText]: 'Le stockage cloud ou distant est indisponible. Aucun fichier local n’a été supprimé.',
   [Phrase.DeleteAllUploadedNoneText]: 'Aucun enregistrement local envoyé non protégé à supprimer.',
+  [Phrase.RunStorageScanButton]: 'Lancer l’analyse',
+  [Phrase.RunStorageScanTooltip]: 'Analyser manuellement le stockage local et supprimer les plus anciens enregistrements non protégés jusqu’à la limite maximale (respecte « Supprimer uniquement si envoyé » si activé).',
+  [Phrase.RunStorageScanDialogText]: 'Cela analysera les enregistrements locaux selon le stockage disque maximal et supprimera définitivement les plus anciens enregistrements non protégés nécessaires.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: '« Supprimer uniquement si envoyé » est activé : les enregistrements non envoyés seront conservés.',
+  [Phrase.RunStorageScanAllNote]: '« Supprimer uniquement si envoyé » est désactivé : les enregistrements non envoyés peuvent être supprimés.',
+  [Phrase.RunStorageScanConfirmButton]: 'Lancer',
+  [Phrase.RunStorageScanDoneTitle]: 'Analyse de suppression terminée',
+  [Phrase.RunStorageScanUnderLimitText]: 'L’utilisation du disque est déjà inférieure à la limite configurée.',
+  [Phrase.RunStorageScanNoMatchText]: 'Au-dessus de la limite, mais aucun enregistrement non protégé éligible trouvé.',
+  [Phrase.RunStorageScanNoLimitText]: 'Définissez un stockage disque maximal supérieur à 0 Go avant de lancer l’analyse.',
 };
 
 export default FRENCH;

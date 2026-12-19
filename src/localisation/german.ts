@@ -12,8 +12,8 @@ const GERMAN: Translations = {
   [Phrase.RetailLogPathDescription]: 'Speicherort deines Logs Ordners von deiner Retail World of Warcraft Installation, e.g. "D:\\World of Warcraft\\_retail_\\Logs".',
   [Phrase.ClassicLogPathDescription]: 'Speicherort deines Logs Ordners von deiner Classic World of Warcraft Installation, e.g. "D:\\World of Warcraft\\_classic_\\Logs".',
   [Phrase.EraLogPathDescription]: 'Speicherort deines Logs Ordners von deiner Classic Era World of Warcraft Installation, e.g. "D:\\World of Warcraft\\_classic_era_\\Logs".',
-  [Phrase.StorageLimitLabel]: 'Speicherplatz begrenzen',
-  [Phrase.StorageLimitDescription]: 'Legen Sie ein Speicherlimit für Videos fest. Aktivieren Sie diese Option, um alte Videos automatisch zu löschen, sobald das Limit erreicht ist. Wenn die Option deaktiviert ist, müssen Sie Ihren Festplattenspeicher manuell verwalten.',
+  [Phrase.StorageLimitLabel]: 'Älteste automatisch löschen',
+  [Phrase.StorageLimitDescription]: 'Wendet das maximale Speicherlimit an und löscht automatisch die ältesten ungeschützten Aufnahmen, sobald das Limit erreicht ist. Wenn deaktiviert, läuft keine automatische Bereinigung.',
   [Phrase.MaxStorageDescription]: 'Maximaler Speicherplatz, den die Anwendung für Videodateien belegen darf.',
   [Phrase.MonitorIndexDescription]: 'Der Monitor wird aufgenommen. Nur anwendbar, wenn Monitor Aufnahme ausgewählt ist.',
   [Phrase.SelectedCategoryDescription]: 'Zuletzt ausgewählte Video Kategorie in der Benutzeroberfläche.',
@@ -624,6 +624,16 @@ const GERMAN: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: 'Bereinigung hochgeladener Aufnahmen',
   [Phrase.DeleteAllUploadedUnavailableText]: 'Cloud- oder Remote-Speicher ist nicht verfügbar. Keine lokalen Dateien gelöscht.',
   [Phrase.DeleteAllUploadedNoneText]: 'Keine ungeschützten hochgeladenen lokalen Aufnahmen zum Löschen gefunden.',
+  [Phrase.RunStorageScanButton]: 'Löschscan starten',
+  [Phrase.RunStorageScanTooltip]: 'Lokalen Speicher manuell anhand des maximalen Festplattenspeichers prüfen und älteste ungeschützte Aufnahmen löschen (berücksichtigt „Nur hochgeladene löschen“, falls aktiv).',
+  [Phrase.RunStorageScanDialogText]: 'Dadurch wird der lokale Speicher anhand des maximalen Festplattenspeichers geprüft und die ältesten ungeschützten Aufnahmen dauerhaft gelöscht, um unter dem Limit zu bleiben.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: '„Nur hochgeladene löschen“ ist aktiv: nicht hochgeladene Aufnahmen bleiben erhalten.',
+  [Phrase.RunStorageScanAllNote]: '„Nur hochgeladene löschen“ ist deaktiviert: auch nicht hochgeladene Aufnahmen können gelöscht werden.',
+  [Phrase.RunStorageScanConfirmButton]: 'Scan starten',
+  [Phrase.RunStorageScanDoneTitle]: 'Löschscan abgeschlossen',
+  [Phrase.RunStorageScanUnderLimitText]: 'Die lokale Speichernutzung liegt bereits unter dem konfigurierten Limit.',
+  [Phrase.RunStorageScanNoMatchText]: 'Über dem Limit, aber keine passenden ungeschützten Aufnahmen zum Löschen gefunden.',
+  [Phrase.RunStorageScanNoLimitText]: 'Legen Sie vor dem Start einen maximalen Festplattenspeicher über 0 GB fest.',
 };
 
 export default GERMAN;

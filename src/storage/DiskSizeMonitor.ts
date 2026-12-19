@@ -2,6 +2,7 @@ import {
   DeleteAllUploadedResult,
   FileInfo,
   FileSortDirection,
+  StorageScanResult,
 } from '../main/types';
 import ConfigService from '../config/ConfigService';
 import {
@@ -17,18 +18,40 @@ export default class DiskSizeMonitor {
   private cfg = ConfigService.getInstance();
 
   /**
-   * Enforce the configured local disk storage limit by removing the oldest
-   * unprotected recordings (optionally restricted to uploaded files).
+   * Automatically enforce the configured local disk storage limit when
+   * `storageLimit` ("Automatically Delete Oldest") is enabled.
    */
   public async run(uploadedMatcherOverride?: UploadedVideoMatcher | null) {
+    await this.executeSizeCleanup(true, uploadedMatcherOverride);
+  }
+
+  /**
+   * Manually run a disk storage deletion scan against `maxStorage`, respecting
+   * `storageLimitUploadedOnly` if selected even when automatic cleanup is off.
+   */
+  public async runManualScan(
+    uploadedMatcherOverride?: UploadedVideoMatcher | null,
+  ): Promise<StorageScanResult> {
+    return this.executeSizeCleanup(false, uploadedMatcherOverride);
+  }
+
+  private async executeSizeCleanup(
+    enforceLimitToggle: boolean,
+    uploadedMatcherOverride?: UploadedVideoMatcher | null,
+  ): Promise<StorageScanResult> {
     const storageDir = this.cfg.get<string>('storagePath');
     const maxStorageGB = this.cfg.get<number>('maxStorage');
     const storageLimit = this.cfg.get<boolean>('storageLimit');
     const uploadedOnly = this.cfg.get<boolean>('storageLimitUploadedOnly');
 
-    if (!storageLimit || maxStorageGB === 0) {
+    if ((enforceLimitToggle && !storageLimit) || maxStorageGB <= 0) {
       console.info('[DiskSizeMonitor] No storage limit set, doing nothing');
-      return;
+      return {
+        ok: false,
+        deletedCount: 0,
+        freedBytes: 0,
+        reason: 'no-limit',
+      };
     }
 
     console.info(
@@ -48,7 +71,12 @@ export default class DiskSizeMonitor {
 
     if (bytesToFree <= 0) {
       console.info('[DiskSizeMonitor] Under the limit, nothing to do');
-      return;
+      return {
+        ok: true,
+        deletedCount: 0,
+        freedBytes: 0,
+        reason: 'under-limit',
+      };
     }
 
     let uploadedMatcher: UploadedVideoMatcher | null = null;
@@ -61,7 +89,12 @@ export default class DiskSizeMonitor {
         console.info(
           '[DiskSizeMonitor] Cloud provider unavailable; skipping cleanup because Only Delete Uploaded is enabled',
         );
-        return;
+        return {
+          ok: false,
+          deletedCount: 0,
+          freedBytes: 0,
+          reason: 'unavailable',
+        };
       }
     }
 
@@ -72,7 +105,14 @@ export default class DiskSizeMonitor {
     );
 
     console.info(`[DiskSizeMonitor] Deleting ${toDelete.length} old video(s)`);
-    await this.deleteCollectedFiles(toDelete);
+    const { deletedCount, freedBytes } =
+      await this.deleteCollectedFiles(toDelete);
+
+    return {
+      ok: true,
+      deletedCount,
+      freedBytes,
+    };
   }
 
   /**

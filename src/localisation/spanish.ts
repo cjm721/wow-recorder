@@ -13,8 +13,8 @@ const SPANISH: Translations = {
   [Phrase.ClassicLogPathDescription]: 'Ubicación de la carpeta de registros de World of Warcraft de tu instalación classic, p. ej. "D:\\World of Warcraft\\_classic_\\Logs".',
   [Phrase.ClassicPtrLogPathDescription]: 'Ubicación de la carpeta de registros de World of Warcraft de tu instalación classic PTR, p. ej. "D:\\World of Warcraft\\_classic_ptr_\\Logs". ',
   [Phrase.EraLogPathDescription]: 'Ubicación de la carpeta de registros de World of Warcraft de tu instalación classic era, p. ej. "D:\\World of Warcraft\\_classic_era_\\Logs".',
-  [Phrase.StorageLimitLabel]: 'Limitar almacenamiento',
-  [Phrase.StorageLimitDescription]: 'Aplica un límite de tamaño al almacenamiento de vídeos. Actívalo para eliminar automáticamente los vídeos antiguos al alcanzar el límite. Si está desactivado, deberás gestionar el espacio en disco manualmente.',
+  [Phrase.StorageLimitLabel]: 'Eliminar automáticamente los más antiguos',
+  [Phrase.StorageLimitDescription]: 'Aplica el almacenamiento máximo en disco y elimina automáticamente las grabaciones no protegidas más antiguas al alcanzar el límite. Si está desactivado, no se ejecutará la limpieza automática.',
   [Phrase.MaxStorageDescription]: 'Espacio máximo de almacenamiento de vídeos que debe ocupar la aplicación.',
   [Phrase.MonitorIndexDescription]: 'El monitor que se va a grabar. Solo se aplica si se selecciona la captura de monitor.',
   [Phrase.SelectedCategoryDescription]: 'Última categoría de vídeo seleccionada en la interfaz.',
@@ -623,6 +623,16 @@ const SPANISH: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: 'Limpieza de grabaciones subidas',
   [Phrase.DeleteAllUploadedUnavailableText]: 'El almacenamiento en la nube o remoto no está disponible. No se eliminaron archivos locales.',
   [Phrase.DeleteAllUploadedNoneText]: 'No se encontraron grabaciones locales subidas sin protección para eliminar.',
+  [Phrase.RunStorageScanButton]: 'Ejecutar análisis',
+  [Phrase.RunStorageScanTooltip]: 'Analizar manualmente el almacenamiento local y eliminar las grabaciones no protegidas más antiguas hasta el límite máximo (respeta «Eliminar solo los subidos» si está activado).',
+  [Phrase.RunStorageScanDialogText]: 'Esto analizará las grabaciones locales respecto al almacenamiento máximo en disco y eliminará permanentemente las más antiguas sin protección necesarias para mantenerse bajo el límite.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: '«Eliminar solo los subidos» está activado: se conservarán las grabaciones no subidas.',
+  [Phrase.RunStorageScanAllNote]: '«Eliminar solo los subidos» está desactivado: pueden eliminarse grabaciones no subidas.',
+  [Phrase.RunStorageScanConfirmButton]: 'Ejecutar',
+  [Phrase.RunStorageScanDoneTitle]: 'Análisis completado',
+  [Phrase.RunStorageScanUnderLimitText]: 'El uso del almacenamiento local ya está por debajo del límite máximo.',
+  [Phrase.RunStorageScanNoMatchText]: 'Por encima del límite, pero no se encontraron grabaciones sin protección elegibles para eliminar.',
+  [Phrase.RunStorageScanNoLimitText]: 'Configura el almacenamiento máximo en disco por encima de 0 GB antes de ejecutar el análisis.',
 };
 
 export default SPANISH;

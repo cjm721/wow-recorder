@@ -13,8 +13,8 @@ const ENGLISH: Translations = {
   [Phrase.ClassicLogPathDescription]: 'Location of the World of Warcraft logs folder for your classic installation, e.g. "D:\\World of Warcraft\\_classic_\\Logs".',
   [Phrase.ClassicPtrLogPathDescription]: 'Location of the World of Warcraft logs folder for your classic PTR installation, e.g. "D:\\World of Warcraft\\_classic_ptr_\\Logs". ',
   [Phrase.EraLogPathDescription]: 'Location of the World of Warcraft logs folder for your classic era installation, e.g. "D:\\World of Warcraft\\_classic_era_\\Logs".',
-  [Phrase.StorageLimitLabel]: 'Limit Disk Storage',
-  [Phrase.StorageLimitDescription]: 'Apply a size limit to video storage. Enable this to automatically age out old videos when the limit is reached. If disabled, you must manage your disk space manually.',
+  [Phrase.StorageLimitLabel]: 'Automatically Delete Oldest',
+  [Phrase.StorageLimitDescription]: 'Apply Max Disk Storage and automatically delete the oldest unprotected videos when the limit is reached. If disabled, automatic cleanup does not run.',
   [Phrase.MaxStorageDescription]: 'Maximum video storage that the application should consume.',
   [Phrase.MonitorIndexDescription]: 'The monitor to record. Only applicible if monitor capture is selected.',
   [Phrase.SelectedCategoryDescription]: 'Last selected video category in the UI.',
@@ -624,6 +624,16 @@ const ENGLISH: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: 'Uploaded Recordings Cleanup',
   [Phrase.DeleteAllUploadedUnavailableText]: 'Cloud or remote storage is unavailable. No local files were deleted.',
   [Phrase.DeleteAllUploadedNoneText]: 'No unprotected uploaded local recordings found to delete.',
+  [Phrase.RunStorageScanButton]: 'Run Deletion Scan',
+  [Phrase.RunStorageScanTooltip]: 'Manually scan local storage and delete the oldest unprotected recordings down to Max Disk Storage (respects Only Delete Uploaded if enabled).',
+  [Phrase.RunStorageScanDialogText]: 'This will scan local recordings against Max Disk Storage and permanently delete the oldest unprotected recordings needed to stay under the limit.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: 'Only Delete Uploaded is enabled: un-uploaded recordings will be preserved.',
+  [Phrase.RunStorageScanAllNote]: 'Only Delete Uploaded is disabled: un-uploaded recordings may be deleted.',
+  [Phrase.RunStorageScanConfirmButton]: 'Run Scan',
+  [Phrase.RunStorageScanDoneTitle]: 'Deletion Scan Complete',
+  [Phrase.RunStorageScanUnderLimitText]: 'Local storage usage is already under the Max Disk Storage limit.',
+  [Phrase.RunStorageScanNoMatchText]: 'Over the limit, but no eligible unprotected recordings matched for deletion.',
+  [Phrase.RunStorageScanNoLimitText]: 'Set Max Disk Storage above 0 GB before running a deletion scan.',
 };
 
 export default ENGLISH;

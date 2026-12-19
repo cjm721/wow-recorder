@@ -13,8 +13,8 @@ const ITALIAN: Translations = {
   [Phrase.ClassicLogPathDescription]: 'Percorso della cartella dei log di World of Warcraft per la tua installazione classic, ad es. "D:\\World of Warcraft\\_classic_\\Logs".',
   [Phrase.ClassicPtrLogPathDescription]: 'Percorso della cartella dei log di World of Warcraft per la tua installazione classic PTR, ad es. "D:\\World of Warcraft\\_classic_ptr_\\Logs". ',
   [Phrase.EraLogPathDescription]: 'Percorso della cartella dei log di World of Warcraft per la tua installazione classic era, ad es. "D:\\World of Warcraft\\_classic_era_\\Logs".',
-  [Phrase.StorageLimitLabel]: 'Limita spazio su disco',
-  [Phrase.StorageLimitDescription]: 'Applica un limite di dimensione all\'archivio video. Abilitalo per eliminare automaticamente i video più vecchi quando il limite viene raggiunto. Se disabilitato, dovrai gestire manualmente lo spazio su disco.',
+  [Phrase.StorageLimitLabel]: 'Elimina automaticamente i più vecchi',
+  [Phrase.StorageLimitDescription]: 'Applica lo spazio massimo su disco ed elimina automaticamente le registrazioni non protette più vecchie al raggiungimento del limite. Se disabilitato, la pulizia automatica non viene eseguita.',
   [Phrase.MaxStorageDescription]: 'Spazio massimo che l\'applicazione può occupare per i video.',
   [Phrase.MonitorIndexDescription]: 'Il monitor da registrare. Valido solo se è selezionata la cattura del monitor.',
   [Phrase.SelectedCategoryDescription]: 'Ultima categoria di video selezionata nell\'interfaccia.',
@@ -623,6 +623,16 @@ const ITALIAN: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: 'Pulizia registrazioni caricate',
   [Phrase.DeleteAllUploadedUnavailableText]: 'L’archiviazione cloud o remota non è disponibile. Nessun file locale è stato eliminato.',
   [Phrase.DeleteAllUploadedNoneText]: 'Nessuna registrazione locale caricata e non protetta trovata da eliminare.',
+  [Phrase.RunStorageScanButton]: 'Avvia scansione pulizia',
+  [Phrase.RunStorageScanTooltip]: 'Scansiona manualmente l’archivio locale ed elimina le registrazioni non protette più vecchie fino al limite massimo (rispetta «Elimina solo se caricati» se attivo).',
+  [Phrase.RunStorageScanDialogText]: 'Verranno analizzate le registrazioni locali rispetto allo spazio massimo su disco e verranno eliminate definitivamente le più vecchie non protette necessarie a rientrare nel limite.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: '«Elimina solo se caricati» è attivo: le registrazioni non caricate verranno conservate.',
+  [Phrase.RunStorageScanAllNote]: '«Elimina solo se caricati» è disattivato: anche le registrazioni non caricate potrebbero essere eliminate.',
+  [Phrase.RunStorageScanConfirmButton]: 'Avvia scansione',
+  [Phrase.RunStorageScanDoneTitle]: 'Scansione completata',
+  [Phrase.RunStorageScanUnderLimitText]: 'Lo spazio utilizzato è già al di sotto del limite impostato.',
+  [Phrase.RunStorageScanNoMatchText]: 'Oltre il limite, ma nessuna registrazione non protetta idonea da eliminare.',
+  [Phrase.RunStorageScanNoLimitText]: 'Imposta uno spazio massimo su disco superiore a 0 GB prima di avviare la scansione.',
 };
 
 export default ITALIAN;

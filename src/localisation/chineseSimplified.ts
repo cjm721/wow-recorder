@@ -12,8 +12,8 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.RetailLogPathDescription]: '你魔兽世界正式服安装目录的 Logs 文件夹路径，例如 "D:\\World of Warcraft\\_retail_\\Logs"。',
   [Phrase.ClassicLogPathDescription]: '你魔兽世界怀旧服安装目录的 Logs 文件夹路径，例如 "D:\\World of Warcraft\\_classic_\\Logs"。',
   [Phrase.EraLogPathDescription]: '你魔兽世界经典旧世服安装目录的 Logs 文件夹路径，例如 "D:\\World of Warcraft\\_classic_era_\\Logs"。',
-  [Phrase.StorageLimitLabel]: '限制磁盘存储空间',
-  [Phrase.StorageLimitDescription]: '为视频存储设置大小限制。启用此选项后，达到限制时将自动清理旧视频。如果禁用此选项，则需要手动管理磁盘空间。',
+  [Phrase.StorageLimitLabel]: '自动删除最旧录像',
+  [Phrase.StorageLimitDescription]: '应用最大磁盘存储限制，并在达到上限时自动删除最旧的未受保护录像。若禁用，则不会自动清理。',
   [Phrase.MaxStorageDescription]: '应用程序可用于存储视频文件的最大空间。',
   [Phrase.MonitorIndexDescription]: '需要录制的显示器序号，仅在选择屏幕捕获模式时有效。',
   [Phrase.SelectedCategoryDescription]: '界面中最后选择的视频分类。',
@@ -624,6 +624,16 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: '已上传录像清理',
   [Phrase.DeleteAllUploadedUnavailableText]: '云端或远程存储不可用，未删除任何本地文件。',
   [Phrase.DeleteAllUploadedNoneText]: '未找到可删除的未受保护已上传本地录像。',
+  [Phrase.RunStorageScanButton]: '立即扫描清理',
+  [Phrase.RunStorageScanTooltip]: '根据最大磁盘存储手动扫描并删除最旧的未受保护录像（若勾选“仅删除已上传视频”则仅清理已上传文件）。',
+  [Phrase.RunStorageScanDialogText]: '这将按最大磁盘存储扫描本地录像，并永久删除超出限制所需的最旧未受保护录像。',
+  [Phrase.RunStorageScanUploadedOnlyNote]: '已启用“仅删除已上传视频”：未上传的录像将被保留。',
+  [Phrase.RunStorageScanAllNote]: '未启用“仅删除已上传视频”：未上传的录像也可能被删除。',
+  [Phrase.RunStorageScanConfirmButton]: '运行扫描',
+  [Phrase.RunStorageScanDoneTitle]: '清理扫描完成',
+  [Phrase.RunStorageScanUnderLimitText]: '当前本地存储占用未超出最大磁盘存储限制。',
+  [Phrase.RunStorageScanNoMatchText]: '当前超出限制，但未找到符合条件可删除的未受保护录像。',
+  [Phrase.RunStorageScanNoLimitText]: '请先将最大磁盘存储设置为大于 0 GB 再运行扫描。',
 };
 
 export default CHINESE_SIMPLIFIED;

@@ -995,6 +995,10 @@ export default class Manager {
       return new DiskSizeMonitor().deleteAllUploaded();
     });
 
+    ipcMain.handle('runDiskStorageScan', async () => {
+      return new DiskSizeMonitor().runManualScan();
+    });
+
     uIOhook.on('keydown', (event: UiohookKeyboardEvent) => {
       if (this.hotKeysDisabled) {
         console.info(

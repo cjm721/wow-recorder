@@ -5,6 +5,7 @@ import {
   DeleteAllUploadedResult,
   RendererVideo,
   SceneItem,
+  StorageScanResult,
 } from './types';
 import { TChatMessageWithId } from 'types/api';
 
@@ -64,7 +65,8 @@ export type Channels =
   | 'getRemoteCacheUsage'
   | 'clearRemoteCache'
   | 'refreshRemoteVideos'
-  | 'deleteAllUploadedDiskVideos';
+  | 'deleteAllUploadedDiskVideos'
+  | 'runDiskStorageScan';
 
 contextBridge.exposeInMainWorld('electron', {
   ipcRenderer: {
@@ -326,6 +328,10 @@ contextBridge.exposeInMainWorld('electron', {
 
     deleteAllUploadedDiskVideos(): Promise<DeleteAllUploadedResult> {
       return ipcRenderer.invoke('deleteAllUploadedDiskVideos');
+    },
+
+    runDiskStorageScan(): Promise<StorageScanResult> {
+      return ipcRenderer.invoke('runDiskStorageScan');
     },
   },
 });

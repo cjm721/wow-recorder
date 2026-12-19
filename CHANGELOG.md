@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.15] - 2026-12-18
+### Added
+- Added a **Run Deletion Scan** button next to **Automatically Delete Oldest** in General -> Storage (with confirmation dialog and toast summary) to manually scan against **Max Disk Storage** and respect **Only Delete Uploaded** if selected, even when automatic deletion is disabled.
+
+### Changed
+- Renamed **Limit Disk Storage** to **Automatically Delete Oldest** across all locales.
+
 ## [1.0.14] - 2026-12-18
 ### Added
 - Added a **Delete All Uploaded** button next to **Only Delete Uploaded** in General -> Storage (with confirmation dialog and toast summary) to manually delete all unprotected local recordings confirmed uploaded to the active cloud/remote provider.

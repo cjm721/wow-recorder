@@ -13,8 +13,8 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.ClassicLogPathDescription]: 'Local da pasta de logs do World of Warcraft da sua instalação classic, ex.: "D:\\World of Warcraft\\_classic_\\Logs".',
   [Phrase.ClassicPtrLogPathDescription]: 'Local da pasta de logs do World of Warcraft da sua instalação classic PTR, ex.: "D:\\World of Warcraft\\_classic_ptr_\\Logs". ',
   [Phrase.EraLogPathDescription]: 'Local da pasta de logs do World of Warcraft da sua instalação classic era, ex.: "D:\\World of Warcraft\\_classic_era_\\Logs".',
-  [Phrase.StorageLimitLabel]: 'Limitar Armazenamento em Disco',
-  [Phrase.StorageLimitDescription]: 'Aplica um limite de tamanho ao armazenamento de vídeos. Ative para excluir automaticamente os vídeos mais antigos quando o limite for atingido. Se desativado, você deverá gerenciar o espaço em disco manualmente.',
+  [Phrase.StorageLimitLabel]: 'Excluir automaticamente os mais antigos',
+  [Phrase.StorageLimitDescription]: 'Aplica o armazenamento máximo em disco e exclui automaticamente as gravações desprotegidas mais antigas ao atingir o limite. Se desativado, a limpeza automática não é executada.',
   [Phrase.MaxStorageDescription]: 'Armazenamento máximo de vídeos que o aplicativo deve consumir.',
   [Phrase.MonitorIndexDescription]: 'O monitor a ser gravado. Aplicável apenas se a captura de monitor estiver selecionada.',
   [Phrase.SelectedCategoryDescription]: 'Última categoria de vídeo selecionada na interface.',
@@ -623,6 +623,16 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: 'Limpeza de gravações enviadas',
   [Phrase.DeleteAllUploadedUnavailableText]: 'Armazenamento em nuvem ou remoto indisponível. Nenhum arquivo local foi excluído.',
   [Phrase.DeleteAllUploadedNoneText]: 'Nenhuma gravação local enviada desprotegida encontrada para excluir.',
+  [Phrase.RunStorageScanButton]: 'Executar varredura',
+  [Phrase.RunStorageScanTooltip]: 'Verificar manualmente o armazenamento local e excluir as gravações desprotegidas mais antigas até o limite máximo (respeita "Excluir apenas enviados", se ativado).',
+  [Phrase.RunStorageScanDialogText]: 'Isso verificará as gravações locais em relação ao Armazenamento Máximo em Disco e excluirá permanentemente as gravações desprotegidas mais antigas necessárias para ficar abaixo do limite.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: '"Excluir apenas enviados" está ativado: gravações não enviadas serão preservadas.',
+  [Phrase.RunStorageScanAllNote]: '"Excluir apenas enviados" está desativado: gravações não enviadas podem ser excluídas.',
+  [Phrase.RunStorageScanConfirmButton]: 'Executar',
+  [Phrase.RunStorageScanDoneTitle]: 'Varredura concluída',
+  [Phrase.RunStorageScanUnderLimitText]: 'O uso local já está abaixo do limite configurado.',
+  [Phrase.RunStorageScanNoMatchText]: 'Acima do limite, mas nenhuma gravação desprotegida elegível foi encontrada para exclusão.',
+  [Phrase.RunStorageScanNoLimitText]: 'Defina o Armazenamento Máximo em Disco acima de 0 GB antes de executar a varredura.',
 };
 
 export default PORTUGUESE_BRAZIL;

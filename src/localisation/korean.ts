@@ -12,8 +12,8 @@ const KOREAN: Translations = {
   [Phrase.RetailLogPathDescription]: '본섭 로그 폴더 위치 (ex: "World of Warcraft\\_retail_\\Logs")',
   [Phrase.ClassicLogPathDescription]: '클래식 로그 폴더 위치 (ex: "World of Warcraft\\_classic_\\Logs")',
   [Phrase.EraLogPathDescription]: '클래식 시대 로그 폴더 위치 (ex: "World of Warcraft\\_classic_era_\\Logs")',
-  [Phrase.StorageLimitLabel]: '디스크 저장 공간 제한',
-  [Phrase.StorageLimitDescription]: '비디오 저장 공간에 제한을 설정합니다. 이 옵션을 활성화하면 제한에 도달했을 때 오래된 비디오가 자동으로 삭제됩니다. 비활성화하면 디스크 공간을 직접 관리해야 합니다.',
+  [Phrase.StorageLimitLabel]: '오래된 파일 자동 삭제',
+  [Phrase.StorageLimitDescription]: '최대 디스크 저장 한도를 적용하여 한도에 도달하면 보호되지 않은 가장 오래된 녹화를 자동으로 삭제합니다. 비활성화하면 자동 정리가 실행되지 않습니다.',
   [Phrase.MaxStorageDescription]: '애플리케이션이 비디오 파일에 사용할 수 있는 최대 저장 공간입니다.',
   [Phrase.MonitorIndexDescription]: '모니터가 여러 대일 경우 개별 항목이 생성되어 기록을 원하는 모니터를 선택할 수 있습니다.',
   [Phrase.SelectedCategoryDescription]: '마지막으로 선택한 동영상 카테고리',
@@ -624,6 +624,16 @@ const KOREAN: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: '업로드된 녹화 정리',
   [Phrase.DeleteAllUploadedUnavailableText]: '클라우드 또는 원격 저장소를 사용할 수 없습니다. 로컬 파일이 삭제되지 않았습니다.',
   [Phrase.DeleteAllUploadedNoneText]: '삭제할 보호되지 않은 업로드 완료 로컬 녹화가 없습니다.',
+  [Phrase.RunStorageScanButton]: '삭제 스캔 실행',
+  [Phrase.RunStorageScanTooltip]: '최대 디스크 저장 공간 기준으로 수동 스캔을 실행하여 보호되지 않은 가장 오래된 녹화를 삭제합니다(선택 시 "업로드된 파일만 삭제" 적용).',
+  [Phrase.RunStorageScanDialogText]: '최대 디스크 저장 공간 기준으로 로컬 녹화를 스캔하고 한도 이내로 유지하는 데 필요한 보호되지 않은 가장 오래된 녹화를 영구 삭제합니다.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: '"업로드된 파일만 삭제"가 켜져 있습니다: 미업로드 녹화는 보존됩니다.',
+  [Phrase.RunStorageScanAllNote]: '"업로드된 파일만 삭제"가 꺼져 있습니다: 미업로드 녹화도 삭제될 수 있습니다.',
+  [Phrase.RunStorageScanConfirmButton]: '스캔 실행',
+  [Phrase.RunStorageScanDoneTitle]: '삭제 스캔 완료',
+  [Phrase.RunStorageScanUnderLimitText]: '로컬 사용량이 이미 최대 디스크 저장 공간 한도 미만입니다.',
+  [Phrase.RunStorageScanNoMatchText]: '한도를 초과했지만 삭제 가능한 보호되지 않은 녹화가 없습니다.',
+  [Phrase.RunStorageScanNoLimitText]: '스캔을 실행하기 전에 최대 디스크 저장 공간을 0GB보다 크게 설정하세요.',
 };
 
 export default KOREAN;

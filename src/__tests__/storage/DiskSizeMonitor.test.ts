@@ -211,4 +211,82 @@ describe('DiskSizeMonitor storageLimitUploadedOnly', () => {
     expect(refreshStatusCount).toBe(0);
     expect(refreshVideosCount).toBe(0);
   });
+
+  test('runManualScan deletes up to maxStorage while respecting storageLimitUploadedOnly when auto-delete is off', async () => {
+    mockConfig.storageLimit = false;
+    mockConfig.maxStorage = 10;
+    mockConfig.storageLimitUploadedOnly = true;
+
+    const uploaded = new Set([
+      '02-uploaded-protected.mp4',
+      '03-uploaded-old.mp4',
+      '04-uploaded-newer.mp4',
+    ]);
+    mockProviderMatcher = (filePath) => uploaded.has(path.basename(filePath));
+
+    const result = await new DiskSizeMonitor().runManualScan();
+
+    expect(result).toEqual({
+      ok: true,
+      deletedCount: 2,
+      freedBytes: 8 * GIB,
+    });
+    expect(deletedFiles).toEqual([
+      'C:\\Recordings\\03-uploaded-old.mp4',
+      'C:\\Recordings\\04-uploaded-newer.mp4',
+    ]);
+    expect(refreshStatusCount).toBe(1);
+    expect(refreshVideosCount).toBe(1);
+  });
+
+  test('runManualScan deletes oldest regardless of upload status when storageLimitUploadedOnly is false', async () => {
+    mockConfig.storageLimit = false;
+    mockConfig.maxStorage = 10;
+    mockConfig.storageLimitUploadedOnly = false;
+    mockProviderMatcher = null;
+
+    const result = await new DiskSizeMonitor().runManualScan();
+
+    expect(result).toEqual({
+      ok: true,
+      deletedCount: 2,
+      freedBytes: 8 * GIB,
+    });
+    expect(deletedFiles).toEqual([
+      'C:\\Recordings\\01-unuploaded-oldest.mp4',
+      'C:\\Recordings\\03-uploaded-old.mp4',
+    ]);
+  });
+
+  test('runManualScan fails closed when storageLimitUploadedOnly is enabled and cloud is unavailable', async () => {
+    mockConfig.storageLimit = false;
+    mockConfig.maxStorage = 10;
+    mockConfig.storageLimitUploadedOnly = true;
+    mockProviderMatcher = null;
+
+    const result = await new DiskSizeMonitor().runManualScan();
+
+    expect(result).toEqual({
+      ok: false,
+      deletedCount: 0,
+      freedBytes: 0,
+      reason: 'unavailable',
+    });
+    expect(deletedFiles).toEqual([]);
+  });
+
+  test('runManualScan returns under-limit when usage is already below threshold', async () => {
+    mockConfig.storageLimit = false;
+    mockConfig.maxStorage = 100;
+
+    const result = await new DiskSizeMonitor().runManualScan();
+
+    expect(result).toEqual({
+      ok: true,
+      deletedCount: 0,
+      freedBytes: 0,
+      reason: 'under-limit',
+    });
+    expect(deletedFiles).toEqual([]);
+  });
 });

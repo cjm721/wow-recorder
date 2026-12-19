@@ -563,6 +563,13 @@ type DeleteAllUploadedResult = {
   reason?: 'unavailable';
 };
 
+type StorageScanResult = {
+  ok: boolean;
+  deletedCount: number;
+  freedBytes: number;
+  reason?: 'no-limit' | 'under-limit' | 'unavailable';
+};
+
 type CloudObject = {
   key: string;
   size: number;
@@ -836,4 +843,5 @@ export {
   DialogType,
   ManualUpdateCheckResult,
   DeleteAllUploadedResult,
+  StorageScanResult,
 };

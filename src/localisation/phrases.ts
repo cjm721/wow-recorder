@@ -621,6 +621,16 @@ enum Phrase {
   DeleteAllUploadedDoneTitle,
   DeleteAllUploadedUnavailableText,
   DeleteAllUploadedNoneText,
+  RunStorageScanButton,
+  RunStorageScanTooltip,
+  RunStorageScanDialogText,
+  RunStorageScanUploadedOnlyNote,
+  RunStorageScanAllNote,
+  RunStorageScanConfirmButton,
+  RunStorageScanDoneTitle,
+  RunStorageScanUnderLimitText,
+  RunStorageScanNoMatchText,
+  RunStorageScanNoLimitText,
 }
 
 enum Language {

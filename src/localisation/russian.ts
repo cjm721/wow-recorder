@@ -13,8 +13,8 @@ const RUSSIAN: Translations = {
   [Phrase.ClassicLogPathDescription]: 'Расположение папки журналов World of Warcraft для вашей установки Classic, например "D:\\World of Warcraft\\_classic_\\Logs".',
   [Phrase.ClassicPtrLogPathDescription]: 'Расположение папки журналов World of Warcraft для вашей установки Classic PTR, например "D:\\World of Warcraft\\_classic_ptr_\\Logs". ',
   [Phrase.EraLogPathDescription]: 'Расположение папки журналов World of Warcraft для вашей установки Classic Era, например "D:\\World of Warcraft\\_classic_era_\\Logs".',
-  [Phrase.StorageLimitLabel]: 'Ограничить место на диске',
-  [Phrase.StorageLimitDescription]: 'Ограничить объём хранилища видео. Если включено, старые видео будут автоматически удаляться при достижении лимита. Если выключено, вам придётся управлять местом на диске вручную.',
+  [Phrase.StorageLimitLabel]: 'Автоудаление самых старых',
+  [Phrase.StorageLimitDescription]: 'Применяет лимит диска и автоматически удаляет самые старые незащищённые записи при достижении лимита. Если выключено, автоматическая очистка не выполняется.',
   [Phrase.MaxStorageDescription]: 'Максимальный объём хранилища видео, который может занимать приложение.',
   [Phrase.MonitorIndexDescription]: 'Монитор для записи. Применяется, только если выбран захват монитора.',
   [Phrase.SelectedCategoryDescription]: 'Последняя выбранная категория видео в интерфейсе.',
@@ -623,6 +623,16 @@ const RUSSIAN: Translations = {
   [Phrase.DeleteAllUploadedDoneTitle]: 'Очистка загруженных записей',
   [Phrase.DeleteAllUploadedUnavailableText]: 'Облачное или удалённое хранилище недоступно. Локальные файлы не удалены.',
   [Phrase.DeleteAllUploadedNoneText]: 'Не найдено незащищённых загруженных локальных записей для удаления.',
+  [Phrase.RunStorageScanButton]: 'Запустить очистку',
+  [Phrase.RunStorageScanTooltip]: 'Вручную просканировать локальное хранилище и удалить самые старые незащищённые записи до заданного лимита (учитывает «Удалять только загруженные», если включено).',
+  [Phrase.RunStorageScanDialogText]: 'Будет выполнена проверка локальных записей относительно максимального размера хранилища и безвозвратное удаление самых старых незащищённых записей для соблюдения лимита.',
+  [Phrase.RunStorageScanUploadedOnlyNote]: 'Включено «Удалять только загруженные»: незагруженные записи будут сохранены.',
+  [Phrase.RunStorageScanAllNote]: 'Отключено «Удалять только загруженные»: незагруженные записи также могут быть удалены.',
+  [Phrase.RunStorageScanConfirmButton]: 'Запустить',
+  [Phrase.RunStorageScanDoneTitle]: 'Сканирование завершено',
+  [Phrase.RunStorageScanUnderLimitText]: 'Занятое место уже меньше заданного лимита диска.',
+  [Phrase.RunStorageScanNoMatchText]: 'Лимит превышен, но подходящих незащищённых записей для удаления не найдено.',
+  [Phrase.RunStorageScanNoLimitText]: 'Укажите максимальный объём хранилища больше 0 ГБ перед запуском очистки.',
 };
 
 export default RUSSIAN;
