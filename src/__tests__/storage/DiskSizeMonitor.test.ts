@@ -168,4 +168,47 @@ describe('DiskSizeMonitor storageLimitUploadedOnly', () => {
     expect(refreshStatusCount).toBe(1);
     expect(refreshVideosCount).toBe(1);
   });
+
+  test('deleteAllUploaded removes all unprotected uploaded files even when storageLimit is disabled', async () => {
+    mockConfig.storageLimit = false;
+    mockConfig.maxStorage = 100;
+    mockConfig.storageLimitUploadedOnly = false;
+
+    const uploaded = new Set([
+      '02-uploaded-protected.mp4',
+      '03-uploaded-old.mp4',
+      '04-uploaded-newer.mp4',
+    ]);
+    mockProviderMatcher = (filePath) => uploaded.has(path.basename(filePath));
+
+    const result = await new DiskSizeMonitor().deleteAllUploaded();
+
+    expect(result).toEqual({
+      ok: true,
+      deletedCount: 2,
+      freedBytes: 8 * GIB,
+    });
+    expect(deletedFiles).toEqual([
+      'C:\\Recordings\\03-uploaded-old.mp4',
+      'C:\\Recordings\\04-uploaded-newer.mp4',
+    ]);
+    expect(refreshStatusCount).toBe(1);
+    expect(refreshVideosCount).toBe(1);
+  });
+
+  test('deleteAllUploaded fails closed when cloud provider is unavailable', async () => {
+    mockProviderMatcher = null;
+
+    const result = await new DiskSizeMonitor().deleteAllUploaded();
+
+    expect(result).toEqual({
+      ok: false,
+      deletedCount: 0,
+      freedBytes: 0,
+      reason: 'unavailable',
+    });
+    expect(deletedFiles).toEqual([]);
+    expect(refreshStatusCount).toBe(0);
+    expect(refreshVideosCount).toBe(0);
+  });
 });

@@ -616,6 +616,13 @@ const ITALIAN: Translations = {
   [Phrase.Live]: 'Live',
   [Phrase.StorageLimitUploadedOnlyLabel]: 'Elimina solo se caricati',
   [Phrase.StorageLimitUploadedOnlyDescription]: 'Durante la pulizia dei video locali oltre il limite di archiviazione, elimina solo i file confermati sul provider cloud/remoto. I file non caricati vengono conservati.',
+  [Phrase.DeleteAllUploadedButton]: 'Elimina tutti i caricati',
+  [Phrase.DeleteAllUploadedTooltip]: 'Elimina tutte le registrazioni locali non protette confermate come caricate sul provider cloud/remoto.',
+  [Phrase.DeleteAllUploadedDialogText]: 'Questa operazione eliminerà definitivamente tutte le registrazioni locali non protette confermate come caricate sul provider cloud/remoto.',
+  [Phrase.DeleteAllUploadedConfirmButton]: 'Elimina caricati',
+  [Phrase.DeleteAllUploadedDoneTitle]: 'Pulizia registrazioni caricate',
+  [Phrase.DeleteAllUploadedUnavailableText]: 'L’archiviazione cloud o remota non è disponibile. Nessun file locale è stato eliminato.',
+  [Phrase.DeleteAllUploadedNoneText]: 'Nessuna registrazione locale caricata e non protetta trovata da eliminare.',
 };
 
 export default ITALIAN;

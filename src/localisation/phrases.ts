@@ -614,6 +614,13 @@ enum Phrase {
   Live,
   StorageLimitUploadedOnlyLabel,
   StorageLimitUploadedOnlyDescription,
+  DeleteAllUploadedButton,
+  DeleteAllUploadedTooltip,
+  DeleteAllUploadedDialogText,
+  DeleteAllUploadedConfirmButton,
+  DeleteAllUploadedDoneTitle,
+  DeleteAllUploadedUnavailableText,
+  DeleteAllUploadedNoneText,
 }
 
 enum Language {

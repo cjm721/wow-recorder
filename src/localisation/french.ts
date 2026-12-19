@@ -616,6 +616,13 @@ const FRENCH: Translations = {
   [Phrase.Live]: 'En direct',
   [Phrase.StorageLimitUploadedOnlyLabel]: 'Supprimer uniquement si envoyé',
   [Phrase.StorageLimitUploadedOnlyDescription]: 'Lors du nettoyage des vidéos dépassant la limite de stockage local, ne supprimer que les fichiers confirmés sur le fournisseur cloud/distant. Les fichiers non envoyés sont conservés.',
+  [Phrase.DeleteAllUploadedButton]: 'Tout supprimer si envoyé',
+  [Phrase.DeleteAllUploadedTooltip]: 'Supprimer tous les enregistrements locaux non protégés confirmés comme envoyés vers le fournisseur cloud/distant.',
+  [Phrase.DeleteAllUploadedDialogText]: 'Cela supprimera définitivement tous les enregistrements locaux non protégés confirmés comme envoyés vers le fournisseur cloud/distant.',
+  [Phrase.DeleteAllUploadedConfirmButton]: 'Supprimer les envoyés',
+  [Phrase.DeleteAllUploadedDoneTitle]: 'Nettoyage des enregistrements envoyés',
+  [Phrase.DeleteAllUploadedUnavailableText]: 'Le stockage cloud ou distant est indisponible. Aucun fichier local n’a été supprimé.',
+  [Phrase.DeleteAllUploadedNoneText]: 'Aucun enregistrement local envoyé non protégé à supprimer.',
 };
 
 export default FRENCH;

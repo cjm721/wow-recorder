@@ -617,6 +617,13 @@ const KOREAN: Translations = {
   [Phrase.Live]: '라이브',
   [Phrase.StorageLimitUploadedOnlyLabel]: '업로드된 파일만 삭제',
   [Phrase.StorageLimitUploadedOnlyDescription]: '디스크 저장 한도를 초과한 로컬 영상을 정리할 때 클라우드/원격 저장소에 업로드가 확인된 파일만 삭제합니다. 미업로드 상태이거나 연결이 끊어진 경우 보존됩니다.',
+  [Phrase.DeleteAllUploadedButton]: '업로드된 파일 모두 삭제',
+  [Phrase.DeleteAllUploadedTooltip]: '클라우드/원격 저장소에 업로드가 확인된 보호되지 않은 로컬 녹화를 모두 삭제합니다.',
+  [Phrase.DeleteAllUploadedDialogText]: '클라우드/원격 저장소에 업로드가 확인된 보호되지 않은 모든 로컬 녹화가 영구적으로 삭제됩니다.',
+  [Phrase.DeleteAllUploadedConfirmButton]: '업로드된 파일 삭제',
+  [Phrase.DeleteAllUploadedDoneTitle]: '업로드된 녹화 정리',
+  [Phrase.DeleteAllUploadedUnavailableText]: '클라우드 또는 원격 저장소를 사용할 수 없습니다. 로컬 파일이 삭제되지 않았습니다.',
+  [Phrase.DeleteAllUploadedNoneText]: '삭제할 보호되지 않은 업로드 완료 로컬 녹화가 없습니다.',
 };
 
 export default KOREAN;

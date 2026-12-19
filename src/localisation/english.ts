@@ -617,6 +617,13 @@ const ENGLISH: Translations = {
   [Phrase.Live]: 'Live',
   [Phrase.StorageLimitUploadedOnlyLabel]: 'Only Delete Uploaded',
   [Phrase.StorageLimitUploadedOnlyDescription]: 'When cleaning up local videos above the disk storage limit, only delete files confirmed uploaded to your cloud/remote provider. Un-uploaded files and disconnected states are preserved.',
+  [Phrase.DeleteAllUploadedButton]: 'Delete All Uploaded',
+  [Phrase.DeleteAllUploadedTooltip]: 'Delete all unprotected local recordings confirmed uploaded to your cloud/remote provider.',
+  [Phrase.DeleteAllUploadedDialogText]: 'This will permanently delete all unprotected local recordings confirmed uploaded to your cloud/remote provider.',
+  [Phrase.DeleteAllUploadedConfirmButton]: 'Delete Uploaded',
+  [Phrase.DeleteAllUploadedDoneTitle]: 'Uploaded Recordings Cleanup',
+  [Phrase.DeleteAllUploadedUnavailableText]: 'Cloud or remote storage is unavailable. No local files were deleted.',
+  [Phrase.DeleteAllUploadedNoneText]: 'No unprotected uploaded local recordings found to delete.',
 };
 
 export default ENGLISH;

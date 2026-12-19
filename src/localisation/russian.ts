@@ -616,6 +616,13 @@ const RUSSIAN: Translations = {
   [Phrase.Live]: 'В эфире',
   [Phrase.StorageLimitUploadedOnlyLabel]: 'Удалять только загруженные',
   [Phrase.StorageLimitUploadedOnlyDescription]: 'При очистке локальных видео сверх лимита диска удалять только файлы, подтверждённо загруженные в облачное/удалённое хранилище. Незагруженные файлы сохраняются.',
+  [Phrase.DeleteAllUploadedButton]: 'Удалить все загруженные',
+  [Phrase.DeleteAllUploadedTooltip]: 'Удалить все незащищённые локальные записи, подтверждённо загруженные в облачное/удалённое хранилище.',
+  [Phrase.DeleteAllUploadedDialogText]: 'Это безвозвратно удалит все незащищённые локальные записи, подтверждённо загруженные в облачное/удалённое хранилище.',
+  [Phrase.DeleteAllUploadedConfirmButton]: 'Удалить загруженные',
+  [Phrase.DeleteAllUploadedDoneTitle]: 'Очистка загруженных записей',
+  [Phrase.DeleteAllUploadedUnavailableText]: 'Облачное или удалённое хранилище недоступно. Локальные файлы не удалены.',
+  [Phrase.DeleteAllUploadedNoneText]: 'Не найдено незащищённых загруженных локальных записей для удаления.',
 };
 
 export default RUSSIAN;

@@ -617,6 +617,13 @@ const GERMAN: Translations = {
   [Phrase.Live]: 'Live',
   [Phrase.StorageLimitUploadedOnlyLabel]: 'Nur hochgeladene löschen',
   [Phrase.StorageLimitUploadedOnlyDescription]: 'Beim Bereinigen lokaler Videos über dem Speicherlimit nur Dateien löschen, die bestätigt zum Cloud-/Remote-Anbieter hochgeladen wurden. Nicht hochgeladene Dateien bleiben erhalten.',
+  [Phrase.DeleteAllUploadedButton]: 'Alle hochgeladenen löschen',
+  [Phrase.DeleteAllUploadedTooltip]: 'Alle ungeschützten lokalen Aufnahmen löschen, die bestätigt zum Cloud-/Remote-Anbieter hochgeladen wurden.',
+  [Phrase.DeleteAllUploadedDialogText]: 'Dadurch werden alle ungeschützten lokalen Aufnahmen dauerhaft gelöscht, die bestätigt zum Cloud-/Remote-Anbieter hochgeladen wurden.',
+  [Phrase.DeleteAllUploadedConfirmButton]: 'Hochgeladene löschen',
+  [Phrase.DeleteAllUploadedDoneTitle]: 'Bereinigung hochgeladener Aufnahmen',
+  [Phrase.DeleteAllUploadedUnavailableText]: 'Cloud- oder Remote-Speicher ist nicht verfügbar. Keine lokalen Dateien gelöscht.',
+  [Phrase.DeleteAllUploadedNoneText]: 'Keine ungeschützten hochgeladenen lokalen Aufnahmen zum Löschen gefunden.',
 };
 
 export default GERMAN;

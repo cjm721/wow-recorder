@@ -556,6 +556,13 @@ type DiskStatus = {
   limit: number;
 };
 
+type DeleteAllUploadedResult = {
+  ok: boolean;
+  deletedCount: number;
+  freedBytes: number;
+  reason?: 'unavailable';
+};
+
 type CloudObject = {
   key: string;
   size: number;
@@ -828,4 +835,5 @@ export {
   InstantReplayState,
   DialogType,
   ManualUpdateCheckResult,
+  DeleteAllUploadedResult,
 };

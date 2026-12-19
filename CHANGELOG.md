@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.14] - 2026-12-18
+### Added
+- Added a **Delete All Uploaded** button next to **Only Delete Uploaded** in General -> Storage (with confirmation dialog and toast summary) to manually delete all unprotected local recordings confirmed uploaded to the active cloud/remote provider.
+
+### Changed
+- **Max Disk Storage** and **Only Delete Uploaded** are now always visible and configurable in General -> Storage without needing to enable **Limit Disk Storage** first.
+
 ## [1.0.13] - 2026-12-18
 ### Added
 - Added **Only Delete Uploaded** (`storageLimitUploadedOnly`) setting under General -> Storage so disk limit cleanup only deletes local videos confirmed uploaded to the active cloud/remote provider (WCR Cloud or SMB) and preserves un-uploaded files or skips cleanup when offline.

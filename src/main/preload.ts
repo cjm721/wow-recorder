@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
-import { AudioSourceType, RendererVideo, SceneItem } from './types';
+import {
+  AudioSourceType,
+  DeleteAllUploadedResult,
+  RendererVideo,
+  SceneItem,
+} from './types';
 import { TChatMessageWithId } from 'types/api';
 
 export type Channels =
@@ -58,7 +63,8 @@ export type Channels =
   | 'testSmbConnection'
   | 'getRemoteCacheUsage'
   | 'clearRemoteCache'
-  | 'refreshRemoteVideos';
+  | 'refreshRemoteVideos'
+  | 'deleteAllUploadedDiskVideos';
 
 contextBridge.exposeInMainWorld('electron', {
   ipcRenderer: {
@@ -316,6 +322,10 @@ contextBridge.exposeInMainWorld('electron', {
 
     refreshRemoteVideos(): Promise<void> {
       return ipcRenderer.invoke('refreshRemoteVideos');
+    },
+
+    deleteAllUploadedDiskVideos(): Promise<DeleteAllUploadedResult> {
+      return ipcRenderer.invoke('deleteAllUploadedDiskVideos');
     },
   },
 });

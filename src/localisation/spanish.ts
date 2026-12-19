@@ -616,6 +616,13 @@ const SPANISH: Translations = {
   [Phrase.Live]: 'En vivo',
   [Phrase.StorageLimitUploadedOnlyLabel]: 'Eliminar solo los subidos',
   [Phrase.StorageLimitUploadedOnlyDescription]: 'Al limpiar videos locales que superen el límite de almacenamiento, eliminar solo los archivos confirmados en el proveedor en la nube/remoto. Los archivos no subidos se conservan.',
+  [Phrase.DeleteAllUploadedButton]: 'Eliminar todos los subidos',
+  [Phrase.DeleteAllUploadedTooltip]: 'Eliminar todas las grabaciones locales no protegidas confirmadas como subidas al proveedor en la nube/remoto.',
+  [Phrase.DeleteAllUploadedDialogText]: 'Esto eliminará permanentemente todas las grabaciones locales no protegidas confirmadas como subidas al proveedor en la nube/remoto.',
+  [Phrase.DeleteAllUploadedConfirmButton]: 'Eliminar subidos',
+  [Phrase.DeleteAllUploadedDoneTitle]: 'Limpieza de grabaciones subidas',
+  [Phrase.DeleteAllUploadedUnavailableText]: 'El almacenamiento en la nube o remoto no está disponible. No se eliminaron archivos locales.',
+  [Phrase.DeleteAllUploadedNoneText]: 'No se encontraron grabaciones locales subidas sin protección para eliminar.',
 };
 
 export default SPANISH;

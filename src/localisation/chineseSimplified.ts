@@ -617,6 +617,13 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.Live]: '直播中',
   [Phrase.StorageLimitUploadedOnlyLabel]: '仅删除已上传视频',
   [Phrase.StorageLimitUploadedOnlyDescription]: '清理超出本地磁盘空间限制的视频时，仅删除已确认上传至云端/远程存储的文件。未上传或离线时将保留本地文件。',
+  [Phrase.DeleteAllUploadedButton]: '删除所有已上传',
+  [Phrase.DeleteAllUploadedTooltip]: '删除所有已确认上传至云端/远程存储且未受保护的本地录像。',
+  [Phrase.DeleteAllUploadedDialogText]: '这将永久删除所有已确认上传至云端/远程存储且未受保护的本地录像。',
+  [Phrase.DeleteAllUploadedConfirmButton]: '删除已上传',
+  [Phrase.DeleteAllUploadedDoneTitle]: '已上传录像清理',
+  [Phrase.DeleteAllUploadedUnavailableText]: '云端或远程存储不可用，未删除任何本地文件。',
+  [Phrase.DeleteAllUploadedNoneText]: '未找到可删除的未受保护已上传本地录像。',
 };
 
 export default CHINESE_SIMPLIFIED;

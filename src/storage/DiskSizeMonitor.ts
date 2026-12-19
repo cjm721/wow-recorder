@@ -1,4 +1,8 @@
-import { FileInfo, FileSortDirection } from '../main/types';
+import {
+  DeleteAllUploadedResult,
+  FileInfo,
+  FileSortDirection,
+} from '../main/types';
 import ConfigService from '../config/ConfigService';
 import {
   deleteVideoDisk,
@@ -12,6 +16,10 @@ import { UploadedVideoMatcher } from './RemoteStorageProvider';
 export default class DiskSizeMonitor {
   private cfg = ConfigService.getInstance();
 
+  /**
+   * Enforce the configured local disk storage limit by removing the oldest
+   * unprotected recordings (optionally restricted to uploaded files).
+   */
   public async run(uploadedMatcherOverride?: UploadedVideoMatcher | null) {
     const storageDir = this.cfg.get<string>('storagePath');
     const maxStorageGB = this.cfg.get<number>('maxStorage');
@@ -45,16 +53,9 @@ export default class DiskSizeMonitor {
 
     let uploadedMatcher: UploadedVideoMatcher | null = null;
     if (uploadedOnly) {
-      if (uploadedMatcherOverride !== undefined) {
-        uploadedMatcher = uploadedMatcherOverride;
-      } else {
-        const manager = RemoteStorageManager.getInstance();
-        await manager.waitForReady();
-        const client = manager.getActiveClient();
-        uploadedMatcher = client.getUploadedMatcher
-          ? await client.getUploadedMatcher()
-          : null;
-      }
+      uploadedMatcher = await this.resolveUploadedMatcher(
+        uploadedMatcherOverride,
+      );
 
       if (!uploadedMatcher) {
         console.info(
@@ -64,6 +65,79 @@ export default class DiskSizeMonitor {
       }
     }
 
+    const toDelete = await this.collectDeletableFiles(
+      files,
+      uploadedMatcher,
+      bytesToFree,
+    );
+
+    console.info(`[DiskSizeMonitor] Deleting ${toDelete.length} old video(s)`);
+    await this.deleteCollectedFiles(toDelete);
+  }
+
+  /**
+   * Delete all unprotected local videos that are confirmed uploaded to the
+   * active cloud/remote provider, ignoring `storageLimit` and `maxStorage`.
+   */
+  public async deleteAllUploaded(
+    uploadedMatcherOverride?: UploadedVideoMatcher | null,
+  ): Promise<DeleteAllUploadedResult> {
+    const uploadedMatcher = await this.resolveUploadedMatcher(
+      uploadedMatcherOverride,
+    );
+
+    if (!uploadedMatcher) {
+      console.info(
+        '[DiskSizeMonitor] Cloud provider unavailable; skipping Delete All Uploaded',
+      );
+      return {
+        ok: false,
+        deletedCount: 0,
+        freedBytes: 0,
+        reason: 'unavailable',
+      };
+    }
+
+    const storageDir = this.cfg.get<string>('storagePath');
+    const files = await getSortedVideos(
+      storageDir,
+      FileSortDirection.OldestFirst,
+    );
+
+    const toDelete = await this.collectDeletableFiles(files, uploadedMatcher);
+
+    console.info(
+      `[DiskSizeMonitor] Deleting ${toDelete.length} uploaded local video(s)`,
+    );
+
+    const { deletedCount, freedBytes } =
+      await this.deleteCollectedFiles(toDelete);
+
+    return {
+      ok: true,
+      deletedCount,
+      freedBytes,
+    };
+  }
+
+  private async resolveUploadedMatcher(
+    uploadedMatcherOverride?: UploadedVideoMatcher | null,
+  ): Promise<UploadedVideoMatcher | null> {
+    if (uploadedMatcherOverride !== undefined) {
+      return uploadedMatcherOverride;
+    }
+
+    const manager = RemoteStorageManager.getInstance();
+    await manager.waitForReady();
+    const client = manager.getActiveClient();
+    return client.getUploadedMatcher ? client.getUploadedMatcher() : null;
+  }
+
+  private async collectDeletableFiles(
+    files: Array<FileInfo>,
+    uploadedMatcher: UploadedVideoMatcher | null,
+    bytesToFree?: number,
+  ): Promise<Array<FileInfo>> {
     let bytesFreed = 0;
     const toDelete: Array<FileInfo> = [];
 
@@ -92,27 +166,38 @@ export default class DiskSizeMonitor {
         );
       }
 
-      if (bytesFreed >= bytesToFree) {
+      if (bytesToFree !== undefined && bytesFreed >= bytesToFree) {
         break;
       }
     }
 
-    console.info(`[DiskSizeMonitor] Deleting ${toDelete.length} old video(s)`);
+    return toDelete;
+  }
+
+  private async deleteCollectedFiles(toDelete: Array<FileInfo>) {
+    let deletedCount = 0;
+    let freedBytes = 0;
 
     for (let i = 0; i < toDelete.length; i++) {
       const file = toDelete[i];
 
       try {
-        await deleteVideoDisk(file.name);
+        const deleted = await deleteVideoDisk(file.name);
+        if (deleted !== false) {
+          deletedCount += 1;
+          freedBytes += file.size;
+        }
       } catch (err) {
         console.error('[DiskSizeMonitor] Failed to delete', file.name, err);
       }
     }
 
-    if (toDelete.length > 0) {
+    if (deletedCount > 0) {
       DiskClient.getInstance().refreshStatus();
       DiskClient.getInstance().refreshVideos();
     }
+
+    return { deletedCount, freedBytes };
   }
 
   public async usage() {

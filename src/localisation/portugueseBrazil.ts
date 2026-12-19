@@ -616,6 +616,13 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.Live]: 'Ao vivo',
   [Phrase.StorageLimitUploadedOnlyLabel]: 'Excluir apenas enviados',
   [Phrase.StorageLimitUploadedOnlyDescription]: 'Ao limpar vídeos locais acima do limite de armazenamento em disco, excluir apenas os arquivos confirmados no provedor em nuvem/remoto. Arquivos não enviados são preservados.',
+  [Phrase.DeleteAllUploadedButton]: 'Excluir todos enviados',
+  [Phrase.DeleteAllUploadedTooltip]: 'Excluir todas as gravações locais desprotegidas confirmadas como enviadas para o provedor em nuvem/remoto.',
+  [Phrase.DeleteAllUploadedDialogText]: 'Isso excluirá permanentemente todas as gravações locais desprotegidas confirmadas como enviadas para o provedor em nuvem/remoto.',
+  [Phrase.DeleteAllUploadedConfirmButton]: 'Excluir enviados',
+  [Phrase.DeleteAllUploadedDoneTitle]: 'Limpeza de gravações enviadas',
+  [Phrase.DeleteAllUploadedUnavailableText]: 'Armazenamento em nuvem ou remoto indisponível. Nenhum arquivo local foi excluído.',
+  [Phrase.DeleteAllUploadedNoneText]: 'Nenhuma gravação local enviada desprotegida encontrada para excluir.',
 };
 
 export default PORTUGUESE_BRAZIL;

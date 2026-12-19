@@ -2,16 +2,27 @@ import * as React from 'react';
 import { configSchema } from 'config/configSchema';
 import { AppState, RecStatus } from 'main/types';
 import { useEffect, useRef, useState } from 'react';
-import { HardDrive, Info } from 'lucide-react';
+import { HardDrive, Info, Trash2 } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { setConfigValues, useSettings } from './useSettings';
 import { pathSelect } from './rendererutils';
+import { Button } from './components/Button/Button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from './components/Dialog/Dialog';
 import { Input } from './components/Input/Input';
 import Label from './components/Label/Label';
 import Switch from './components/Switch/Switch';
 import { Tooltip } from './components/Tooltip/Tooltip';
 import Progress from './components/Progress/Progress';
 import TextBanner from './components/TextBanner/TextBanner';
+import { useToast } from './components/Toast/useToast';
 import { Phrase } from 'localisation/phrases';
 
 interface IProps {
@@ -26,6 +37,8 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
   const { recorderStatus, appState } = props;
   const { language } = appState;
   const [config, setConfig] = useSettings();
+  const { toast } = useToast();
+  const [deletingUploaded, setDeletingUploaded] = useState(false);
 
   const initialRender = useRef(true);
 
@@ -265,7 +278,7 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
   };
 
   const getMaxStorageField = () => {
-    if (isComponentDisabled() || !config.storageLimit) {
+    if (isComponentDisabled()) {
       return <></>;
     }
 
@@ -339,10 +352,58 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     });
   };
 
+  const handleDeleteAllUploaded = async () => {
+    setDeletingUploaded(true);
+
+    try {
+      const result = await ipc.deleteAllUploadedDiskVideos();
+
+      if (!result.ok) {
+        toast({
+          variant: 'destructive',
+          title: getLocalePhrase(language, Phrase.DeleteAllUploadedDoneTitle),
+          description: getLocalePhrase(
+            language,
+            Phrase.DeleteAllUploadedUnavailableText,
+          ),
+        });
+        return;
+      }
+
+      if (result.deletedCount === 0) {
+        toast({
+          title: getLocalePhrase(language, Phrase.DeleteAllUploadedDoneTitle),
+          description: getLocalePhrase(
+            language,
+            Phrase.DeleteAllUploadedNoneText,
+          ),
+        });
+        return;
+      }
+
+      const freedGb = (result.freedBytes / 1024 ** 3).toFixed(2);
+      toast({
+        title: getLocalePhrase(language, Phrase.DeleteAllUploadedDoneTitle),
+        description: `${result.deletedCount} local video(s) deleted (${freedGb} GB freed).`,
+      });
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: getLocalePhrase(language, Phrase.DeleteAllUploadedDoneTitle),
+        description: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setDeletingUploaded(false);
+    }
+  };
+
   const getStorageLimitUploadedOnlySwitch = () => {
-    if (isComponentDisabled() || !config.storageLimit) {
+    if (isComponentDisabled()) {
       return <></>;
     }
+
+    const canDeleteUploaded =
+      appState.cloudStatus.enabled && appState.cloudStatus.authenticated;
 
     return (
       <div className="flex flex-col">
@@ -358,13 +419,64 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
             <Info size={20} className="inline-flex ml-2" />
           </Tooltip>
         </Label>
-        <div className="flex h-10 items-center">
+        <div className="flex h-10 items-center gap-x-3">
           <Switch
             checked={Boolean(config.storageLimitUploadedOnly)}
             id="storageLimitUploadedOnly"
             name="storageLimitUploadedOnly"
             onCheckedChange={setStorageLimitUploadedOnly}
           />
+          <Tooltip
+            content={getLocalePhrase(language, Phrase.DeleteAllUploadedTooltip)}
+            side="top"
+          >
+            <div>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={deletingUploaded || !canDeleteUploaded}
+                  >
+                    <Trash2 size={14} className="mr-1.5" />
+                    {getLocalePhrase(language, Phrase.DeleteAllUploadedButton)}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>
+                      {getLocalePhrase(language, Phrase.AreYouSure)}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="text-sm">
+                    {getLocalePhrase(
+                      language,
+                      Phrase.DeleteAllUploadedDialogText,
+                    )}
+                  </div>
+                  <DialogFooter>
+                    <DialogClose asChild>
+                      <Button variant="ghost">
+                        {getLocalePhrase(language, Phrase.CancelTooltip)}
+                      </Button>
+                    </DialogClose>
+                    <DialogClose asChild>
+                      <Button
+                        variant="destructive"
+                        onClick={handleDeleteAllUploaded}
+                        disabled={deletingUploaded}
+                      >
+                        {getLocalePhrase(
+                          language,
+                          Phrase.DeleteAllUploadedConfirmButton,
+                        )}
+                      </Button>
+                    </DialogClose>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </div>
+          </Tooltip>
         </div>
       </div>
     );
@@ -406,14 +518,14 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
       {getDisabledText()}
       {getStoragePathField()}
 
-      <div className="flex flex-row items-center gap-x-10">
+      <div className="flex flex-row flex-wrap items-center gap-x-10 gap-y-4">
         {getStorageLimitSwitch()}
         {getMaxStorageField()}
         {getStorageLimitUploadedOnlySwitch()}
         {getDiskUsageBar()}
       </div>
 
-      <div className="flex flex-row items-center gap-x-10">
+      <div className="flex flex-row flex-wrap items-center gap-x-10 gap-y-4">
         {getBufferSwitch()}
         {getBufferPathField()}
       </div>

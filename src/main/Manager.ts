@@ -991,6 +991,10 @@ export default class Manager {
       await DiskClient.getInstance().refreshStatus();
     });
 
+    ipcMain.handle('deleteAllUploadedDiskVideos', async () => {
+      return new DiskSizeMonitor().deleteAllUploaded();
+    });
+
     uIOhook.on('keydown', (event: UiohookKeyboardEvent) => {
       if (this.hotKeysDisabled) {
         console.info(
