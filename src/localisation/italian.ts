@@ -614,6 +614,8 @@ const ITALIAN: Translations = {
   [Phrase.SmbLiveUploadLabel]: 'Caricamento live in registrazione',
   [Phrase.SmbLiveUploadDescription]: 'Trasmetti la registrazione attiva alla condivisione SMB in background mentre è in corso così la maggior parte del file è già caricata al termine. Usa direttamente MP4 frammentato senza remux faststart.',
   [Phrase.Live]: 'Live',
+  [Phrase.StorageLimitUploadedOnlyLabel]: 'Elimina solo se caricati',
+  [Phrase.StorageLimitUploadedOnlyDescription]: 'Durante la pulizia dei video locali oltre il limite di archiviazione, elimina solo i file confermati sul provider cloud/remoto. I file non caricati vengono conservati.',
 };
 
 export default ITALIAN;

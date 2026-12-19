@@ -6,7 +6,9 @@ import { CloudStatus, Metadata, RendererVideo } from 'main/types';
 import { convertKoreanVideoCategory } from 'main/util';
 import { send } from 'main/main';
 import { getCloudConfig } from 'utils/configUtils';
-import RemoteStorageProvider from './RemoteStorageProvider';
+import RemoteStorageProvider, {
+  UploadedVideoMatcher,
+} from './RemoteStorageProvider';
 import RemoteMetadataCache from './RemoteMetadataCache';
 import { getSharedViewCache } from './RemoteViewCache';
 import SmbLiveUploader from './SmbLiveUploader';
@@ -1507,6 +1509,45 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     );
 
     return rendererVideos;
+  }
+
+  /**
+   * Return a matcher identifying which local videos are already finalized
+   * on the SMB share (excluding staged LIVE files), or `null` if unreachable.
+   */
+  public async getUploadedMatcher(): Promise<UploadedVideoMatcher | null> {
+    if (!(await this.ready())) {
+      return null;
+    }
+
+    let entries: SmbDiscoveredEntry[];
+    try {
+      await fs.promises.access(this.remotePath);
+      entries = await this.discoverEntries();
+    } catch (err) {
+      console.warn(
+        '[SmbRemoteClient] Failed querying SMB share for storage cleanup:',
+        String(err),
+      );
+      return null;
+    }
+
+    const uploadedKeys = new Set<string>();
+    entries.forEach((entry) => {
+      if (
+        entry.mp4Size > 0 &&
+        !entry.remoteKey.startsWith(`${LIVE_STAGE_DIR}/`) &&
+        !entry.remoteKey.startsWith(`${LIVE_STAGE_DIR}\\`)
+      ) {
+        uploadedKeys.add(entry.remoteKey);
+      }
+    });
+
+    return (filePath: string, metadata: Metadata) => {
+      const fileName = path.basename(filePath);
+      const expectedKey = `${this.buildUploaderDir(metadata)}/${fileName}`;
+      return uploadedKeys.has(expectedKey) || uploadedKeys.has(fileName);
+    };
   }
 
   /**

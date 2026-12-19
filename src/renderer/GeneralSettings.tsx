@@ -49,6 +49,7 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
       separateBufferPath: config.separateBufferPath,
       maxStorage: config.maxStorage,
       storageLimit: config.storageLimit,
+      storageLimitUploadedOnly: config.storageLimitUploadedOnly,
     });
 
     if (debounceTimeout) {
@@ -64,6 +65,7 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     config.bufferStoragePath,
     config.maxStorage,
     config.storageLimit,
+    config.storageLimitUploadedOnly,
   ]);
 
   const setSeparateBufferPath = (checked: boolean) => {
@@ -328,6 +330,46 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
     });
   };
 
+  const setStorageLimitUploadedOnly = (checked: boolean) => {
+    setConfig((prevState) => {
+      return {
+        ...prevState,
+        storageLimitUploadedOnly: checked,
+      };
+    });
+  };
+
+  const getStorageLimitUploadedOnlySwitch = () => {
+    if (isComponentDisabled() || !config.storageLimit) {
+      return <></>;
+    }
+
+    return (
+      <div className="flex flex-col">
+        <Label htmlFor="storageLimitUploadedOnly" className="flex items-center">
+          {getLocalePhrase(language, Phrase.StorageLimitUploadedOnlyLabel)}
+          <Tooltip
+            content={getLocalePhrase(
+              language,
+              configSchema.storageLimitUploadedOnly.description,
+            )}
+            side="top"
+          >
+            <Info size={20} className="inline-flex ml-2" />
+          </Tooltip>
+        </Label>
+        <div className="flex h-10 items-center">
+          <Switch
+            checked={Boolean(config.storageLimitUploadedOnly)}
+            id="storageLimitUploadedOnly"
+            name="storageLimitUploadedOnly"
+            onCheckedChange={setStorageLimitUploadedOnly}
+          />
+        </div>
+      </div>
+    );
+  };
+
   const getStorageLimitSwitch = () => {
     if (isComponentDisabled()) {
       return <></>;
@@ -367,6 +409,7 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
       <div className="flex flex-row items-center gap-x-10">
         {getStorageLimitSwitch()}
         {getMaxStorageField()}
+        {getStorageLimitUploadedOnlySwitch()}
         {getDiskUsageBar()}
       </div>
 

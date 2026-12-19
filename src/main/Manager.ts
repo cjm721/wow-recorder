@@ -23,6 +23,7 @@ import ClassicLogHandler from '../parsing/ClassicLogHandler';
 import RetailLogHandler from '../parsing/RetailLogHandler';
 import Recorder from './Recorder';
 import ConfigService from '../config/ConfigService';
+import DiskSizeMonitor from '../storage/DiskSizeMonitor';
 import {
   RecStatus,
   VideoQueueItem,
@@ -208,6 +209,9 @@ export default class Manager {
     // We're done, now make sure we refresh the frontend.
     this.reconfiguring = false;
     this.refreshStatus();
+
+    // Apply any storage limit / uploaded-only cleanup right away.
+    await new DiskSizeMonitor().run();
 
     // ...and for the disk client too.
     await DiskClient.getInstance().refreshStatus();

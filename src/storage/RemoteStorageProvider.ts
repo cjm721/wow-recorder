@@ -6,6 +6,11 @@ import {
 } from 'main/types';
 import StorageClient from './StorageClient';
 
+export type UploadedVideoMatcher = (
+  filePath: string,
+  metadata: Metadata,
+) => boolean;
+
 /**
  * Extended storage client interface for remote backends (WCR Cloud, SMB, S3).
  * Backends are mutually exclusive and selected via `cloudProvider` config.
@@ -90,6 +95,12 @@ interface RemoteStorageProvider extends StorageClient {
    * Cancel an in-flight live upload and clean up any temporary remote file.
    */
   abortLiveUpload?(sourcePath?: string): Promise<void>;
+
+  /**
+   * Build a lookup matcher from the current remote state to verify which local
+   * recordings are already uploaded, or `null` if unavailable/disconnected.
+   */
+  getUploadedMatcher?(): Promise<UploadedVideoMatcher | null>;
 }
 
 export default RemoteStorageProvider;

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.13] - 2026-12-18
+### Added
+- Added **Only Delete Uploaded** (`storageLimitUploadedOnly`) setting under General -> Storage so disk limit cleanup only deletes local videos confirmed uploaded to the active cloud/remote provider (WCR Cloud or SMB) and preserves un-uploaded files or skips cleanup when offline.
+- Triggered storage limit evaluation when the upload queue finishes and when base storage settings are reconfigured.
+
 ## [1.0.12] - 2026-12-18
 ### Fixed
 - Disabled `hls-video-element`'s `liveDurationInfinity` override and removed `liveMaxLatencyDurationCount` so live HLS streams track finite growing duration (`hlsLevelUpdated` + `onDurationChange`) and support full DVR scrubbing back from the live edge without snapping back.

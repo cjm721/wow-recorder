@@ -614,6 +614,8 @@ const SPANISH: Translations = {
   [Phrase.SmbLiveUploadLabel]: 'Subida en vivo al grabar',
   [Phrase.SmbLiveUploadDescription]: 'Transmite la grabación activa al recurso compartido SMB en segundo plano mientras se graba para que la mayor parte ya esté subida al detenerla. Usa MP4 fragmentado directamente sin remux faststart.',
   [Phrase.Live]: 'En vivo',
+  [Phrase.StorageLimitUploadedOnlyLabel]: 'Eliminar solo los subidos',
+  [Phrase.StorageLimitUploadedOnlyDescription]: 'Al limpiar videos locales que superen el límite de almacenamiento, eliminar solo los archivos confirmados en el proveedor en la nube/remoto. Los archivos no subidos se conservan.',
 };
 
 export default SPANISH;

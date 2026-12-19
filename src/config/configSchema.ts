@@ -18,6 +18,7 @@ export type ConfigurationSchema = {
   eraLogPath: string;
   foreverLogPath: string;
   storageLimit: boolean;
+  storageLimitUploadedOnly: boolean;
   maxStorage: number;
   monitorIndex: number;
   selectedCategory: number;
@@ -184,6 +185,11 @@ export const configSchema = {
     description: Phrase.StorageLimitDescription,
     type: 'boolean',
     default: true,
+  },
+  storageLimitUploadedOnly: {
+    description: Phrase.StorageLimitUploadedOnlyDescription,
+    type: 'boolean',
+    default: false,
   },
   maxStorage: {
     description: Phrase.MaxStorageDescription,

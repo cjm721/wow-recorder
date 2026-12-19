@@ -5,6 +5,7 @@ import {
   CloudStatus,
   CompleteMultiPartUploadRequestBody,
   CreateMultiPartUploadResponseBody,
+  Metadata,
   RendererVideo,
 } from 'main/types';
 import path from 'path';
@@ -23,7 +24,9 @@ import {
   convertKoreanVideoCategory,
   logAxiosError,
 } from 'main/util';
-import RemoteStorageProvider from './RemoteStorageProvider';
+import RemoteStorageProvider, {
+  UploadedVideoMatcher,
+} from './RemoteStorageProvider';
 import { getSharedViewCache } from './RemoteViewCache';
 import { getCloudConfig } from 'utils/configUtils';
 import { send } from 'main/main';
@@ -381,6 +384,48 @@ export default class CloudClient implements RemoteStorageProvider {
     const data = [...response.data];
     data.forEach(convertKoreanVideoCategory);
     return data.map(cloudSignedMetadataToRendererVideo);
+  }
+
+  /**
+   * Return a matcher identifying which local videos are already confirmed
+   * uploaded to WCR Cloud, or `null` if offline or the check fails.
+   */
+  public async getUploadedMatcher(): Promise<UploadedVideoMatcher | null> {
+    if (!(await this.ready())) {
+      return null;
+    }
+
+    let videos: RendererVideo[];
+    try {
+      videos = await this.getVideos();
+    } catch (err) {
+      console.warn(
+        '[CloudClient] Failed querying uploaded videos for storage cleanup:',
+        String(err),
+      );
+      return null;
+    }
+
+    const uploadedByName = new Map<string, Set<string>>();
+    videos.forEach((rv) => {
+      let names = uploadedByName.get(rv.videoName);
+      if (!names) {
+        names = new Set<string>();
+        uploadedByName.set(rv.videoName, names);
+      }
+      names.add(rv.player?._name || '');
+    });
+
+    return (filePath: string, metadata: Metadata) => {
+      const videoName = path.basename(filePath, '.mp4');
+      const playerSet = uploadedByName.get(videoName);
+      if (!playerSet) {
+        return false;
+      }
+
+      const localPlayer = metadata.player?._name || '';
+      return !localPlayer || playerSet.has('') || playerSet.has(localPlayer);
+    };
   }
 
   /**

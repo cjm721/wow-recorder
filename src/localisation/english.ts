@@ -615,6 +615,8 @@ const ENGLISH: Translations = {
   [Phrase.SmbLiveUploadLabel]: 'Live Upload While Recording',
   [Phrase.SmbLiveUploadDescription]: 'Stream the active recording to the SMB share in the background while recording is active so most of the file is already uploaded when recording stops. Uploaded files use fragmented MP4 directly instead of remuxing with faststart.',
   [Phrase.Live]: 'Live',
+  [Phrase.StorageLimitUploadedOnlyLabel]: 'Only Delete Uploaded',
+  [Phrase.StorageLimitUploadedOnlyDescription]: 'When cleaning up local videos above the disk storage limit, only delete files confirmed uploaded to your cloud/remote provider. Un-uploaded files and disconnected states are preserved.',
 };
 
 export default ENGLISH;

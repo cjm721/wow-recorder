@@ -615,6 +615,8 @@ const GERMAN: Translations = {
   [Phrase.SmbLiveUploadLabel]: 'Live-Upload bei Aufnahme',
   [Phrase.SmbLiveUploadDescription]: 'Aktive Aufnahme bereits während der Aufnahme im Hintergrund auf die SMB-Freigabe streamen, damit am Ende der Großteil hochgeladen ist. Verwendet direkt fragmentiertes MP4 ohne faststart-Remux.',
   [Phrase.Live]: 'Live',
+  [Phrase.StorageLimitUploadedOnlyLabel]: 'Nur hochgeladene löschen',
+  [Phrase.StorageLimitUploadedOnlyDescription]: 'Beim Bereinigen lokaler Videos über dem Speicherlimit nur Dateien löschen, die bestätigt zum Cloud-/Remote-Anbieter hochgeladen wurden. Nicht hochgeladene Dateien bleiben erhalten.',
 };
 
 export default GERMAN;

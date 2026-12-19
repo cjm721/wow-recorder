@@ -615,6 +615,8 @@ const KOREAN: Translations = {
   [Phrase.SmbLiveUploadLabel]: '녹화 중 실시간 업로드',
   [Phrase.SmbLiveUploadDescription]: '녹화가 진행되는 동안 현재 녹화를 백그라운드에서 SMB 공유로 스트리밍하여 녹화 종료 시 대부분의 파일이 이미 업로드되도록 합니다. faststart 재먹싱 없이 분할 MP4를 직접 사용합니다.',
   [Phrase.Live]: '라이브',
+  [Phrase.StorageLimitUploadedOnlyLabel]: '업로드된 파일만 삭제',
+  [Phrase.StorageLimitUploadedOnlyDescription]: '디스크 저장 한도를 초과한 로컬 영상을 정리할 때 클라우드/원격 저장소에 업로드가 확인된 파일만 삭제합니다. 미업로드 상태이거나 연결이 끊어진 경우 보존됩니다.',
 };
 
 export default KOREAN;

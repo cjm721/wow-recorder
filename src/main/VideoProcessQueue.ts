@@ -679,24 +679,12 @@ export default class VideoProcessQueue {
     DiskClient.getInstance().refreshVideos();
   }
 
-  /**
-   * Run actions on the queue being empty.
-   */
-  private async videoQueueEmpty() {
-    console.info('[VideoProcessQueue] Video processing queue empty');
-
-    // Run the size monitor.
+  private async runDiskSizeMonitorAndUpdateStatus() {
     const sizeMonitor = new DiskSizeMonitor();
     await sizeMonitor.run();
-
-    // Tidy the recording dir.
-    const cfg = ConfigService.getInstance();
-    const { obsPath } = getBaseConfig(cfg);
-    await Recorder.getInstance().cleanup(obsPath);
-
-    // Update the frontend with the new usage.
     const usage = await sizeMonitor.usage();
 
+    const cfg = ConfigService.getInstance();
     const limit = cfg.get<boolean>('storageLimit')
       ? cfg.get<number>('maxStorage') * 1024 ** 3
       : 0; // Historically we used 0 to indicate no limit.
@@ -707,6 +695,20 @@ export default class VideoProcessQueue {
     };
 
     send('updateDiskStatus', status);
+  }
+
+  /**
+   * Run actions on the queue being empty.
+   */
+  private async videoQueueEmpty() {
+    console.info('[VideoProcessQueue] Video processing queue empty');
+
+    await this.runDiskSizeMonitorAndUpdateStatus();
+
+    // Tidy the recording dir.
+    const cfg = ConfigService.getInstance();
+    const { obsPath } = getBaseConfig(cfg);
+    await Recorder.getInstance().cleanup(obsPath);
   }
 
   /**
@@ -714,6 +716,7 @@ export default class VideoProcessQueue {
    */
   private async uploadQueueEmpty() {
     console.info('[VideoProcessQueue] Upload processing queue empty');
+    await this.runDiskSizeMonitorAndUpdateStatus();
   }
 
   /**
@@ -721,22 +724,7 @@ export default class VideoProcessQueue {
    */
   private async downloadQueueEmpty() {
     console.info('[VideoProcessQueue] Download processing queue empty');
-    const sizeMonitor = new DiskSizeMonitor();
-    sizeMonitor.run();
-    const usage = await sizeMonitor.usage();
-
-    const cfg = ConfigService.getInstance();
-
-    const limit = cfg.get<boolean>('storageLimit')
-      ? cfg.get<number>('maxStorage') * 1024 ** 3
-      : 0; // Historically we used 0 to indicate no limit.
-
-    const status: DiskStatus = {
-      usage,
-      limit,
-    };
-
-    send('updateDiskStatus', status);
+    await this.runDiskSizeMonitorAndUpdateStatus();
   }
 
   /**

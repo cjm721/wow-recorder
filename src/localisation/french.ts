@@ -614,6 +614,8 @@ const FRENCH: Translations = {
   [Phrase.SmbLiveUploadLabel]: 'Envoi en direct pendant l’enregistrement',
   [Phrase.SmbLiveUploadDescription]: 'Diffuser l’enregistrement actif vers le partage SMB pendant qu’il est en cours afin que la majeure partie du fichier soit déjà envoyée à l’arrêt. Utilise le MP4 fragmenté directement sans remux faststart.',
   [Phrase.Live]: 'En direct',
+  [Phrase.StorageLimitUploadedOnlyLabel]: 'Supprimer uniquement si envoyé',
+  [Phrase.StorageLimitUploadedOnlyDescription]: 'Lors du nettoyage des vidéos dépassant la limite de stockage local, ne supprimer que les fichiers confirmés sur le fournisseur cloud/distant. Les fichiers non envoyés sont conservés.',
 };
 
 export default FRENCH;

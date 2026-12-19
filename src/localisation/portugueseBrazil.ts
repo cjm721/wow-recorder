@@ -614,6 +614,8 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.SmbLiveUploadLabel]: 'Envio ao vivo ao gravar',
   [Phrase.SmbLiveUploadDescription]: 'Envia a gravação ativa para o compartilhamento SMB em segundo plano enquanto a gravação está ativa para que a maior parte já esteja enviada ao terminar. Usa MP4 fragmentado diretamente sem remux faststart.',
   [Phrase.Live]: 'Ao vivo',
+  [Phrase.StorageLimitUploadedOnlyLabel]: 'Excluir apenas enviados',
+  [Phrase.StorageLimitUploadedOnlyDescription]: 'Ao limpar vídeos locais acima do limite de armazenamento em disco, excluir apenas os arquivos confirmados no provedor em nuvem/remoto. Arquivos não enviados são preservados.',
 };
 
 export default PORTUGUESE_BRAZIL;

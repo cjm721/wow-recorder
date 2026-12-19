@@ -6,14 +6,17 @@ import {
   getSortedVideos,
 } from '../main/util';
 import DiskClient from './DiskClient';
+import RemoteStorageManager from './RemoteStorageManager';
+import { UploadedVideoMatcher } from './RemoteStorageProvider';
 
 export default class DiskSizeMonitor {
   private cfg = ConfigService.getInstance();
 
-  public async run() {
+  public async run(uploadedMatcherOverride?: UploadedVideoMatcher | null) {
     const storageDir = this.cfg.get<string>('storagePath');
     const maxStorageGB = this.cfg.get<number>('maxStorage');
     const storageLimit = this.cfg.get<boolean>('storageLimit');
+    const uploadedOnly = this.cfg.get<boolean>('storageLimitUploadedOnly');
 
     if (!storageLimit || maxStorageGB === 0) {
       console.info('[DiskSizeMonitor] No storage limit set, doing nothing');
@@ -40,6 +43,27 @@ export default class DiskSizeMonitor {
       return;
     }
 
+    let uploadedMatcher: UploadedVideoMatcher | null = null;
+    if (uploadedOnly) {
+      if (uploadedMatcherOverride !== undefined) {
+        uploadedMatcher = uploadedMatcherOverride;
+      } else {
+        const manager = RemoteStorageManager.getInstance();
+        await manager.waitForReady();
+        const client = manager.getActiveClient();
+        uploadedMatcher = client.getUploadedMatcher
+          ? await client.getUploadedMatcher()
+          : null;
+      }
+
+      if (!uploadedMatcher) {
+        console.info(
+          '[DiskSizeMonitor] Cloud provider unavailable; skipping cleanup because Only Delete Uploaded is enabled',
+        );
+        return;
+      }
+    }
+
     let bytesFreed = 0;
     const toDelete: Array<FileInfo> = [];
 
@@ -50,10 +74,16 @@ export default class DiskSizeMonitor {
         const metadata = await getMetadataForVideo(file.name);
         const isProtected = Boolean(metadata.protected);
 
-        if (!isProtected) {
-          toDelete.push(file);
-          bytesFreed += file.size;
+        if (isProtected) {
+          continue;
         }
+
+        if (uploadedMatcher && !uploadedMatcher(file.name, metadata)) {
+          continue;
+        }
+
+        toDelete.push(file);
+        bytesFreed += file.size;
       } catch (err) {
         console.error(
           '[DiskSizeMonitor] Failed to get metadata for',

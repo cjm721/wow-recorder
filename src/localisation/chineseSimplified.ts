@@ -615,6 +615,8 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.SmbLiveUploadLabel]: '录制时实时上传',
   [Phrase.SmbLiveUploadDescription]: '在录制进行期间于后台实时将当前录制流式上传到 SMB 共享，使停止录制时大部分文件已完成上传。上传的文件将直接使用分段式 MP4，而不进行 faststart 重封装。',
   [Phrase.Live]: '直播中',
+  [Phrase.StorageLimitUploadedOnlyLabel]: '仅删除已上传视频',
+  [Phrase.StorageLimitUploadedOnlyDescription]: '清理超出本地磁盘空间限制的视频时，仅删除已确认上传至云端/远程存储的文件。未上传或离线时将保留本地文件。',
 };
 
 export default CHINESE_SIMPLIFIED;

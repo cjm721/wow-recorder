@@ -612,6 +612,8 @@ enum Phrase {
   SmbLiveUploadLabel,
   SmbLiveUploadDescription,
   Live,
+  StorageLimitUploadedOnlyLabel,
+  StorageLimitUploadedOnlyDescription,
 }
 
 enum Language {
