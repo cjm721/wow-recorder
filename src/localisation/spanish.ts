@@ -633,6 +633,7 @@ const SPANISH: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: 'El uso del almacenamiento local ya está por debajo del límite máximo.',
   [Phrase.RunStorageScanNoMatchText]: 'Por encima del límite, pero no se encontraron grabaciones sin protección elegibles para eliminar.',
   [Phrase.RunStorageScanNoLimitText]: 'Configura el almacenamiento máximo en disco por encima de 0 GB antes de ejecutar el análisis.',
+  [Phrase.TableHeaderOwnedBy]: 'Propietario',
 };
 
 export default SPANISH;

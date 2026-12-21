@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import React from 'react';
 import ShieldIcon from '@mui/icons-material/Shield';
-import { MapPinned } from 'lucide-react';
+import { MapPinned, User } from 'lucide-react';
 
 import {
   faDragon,
@@ -181,6 +181,10 @@ const SearchBar = (props: IProps) => {
 
     if (icon === '<MapPinned>') {
       return <MapPinned height="15px" width="25px" color="white" />;
+    }
+
+    if (icon === '<User>') {
+      return <User height="15px" width="25px" color="white" />;
     }
 
     return (

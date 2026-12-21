@@ -10,6 +10,7 @@ import {
   MapPinned,
   Swords,
   Trophy,
+  User,
   Zap,
 } from 'lucide-react';
 
@@ -106,4 +107,11 @@ export const ActivityHeader = (language: Language) => (
 
 export const DetailsHeader = () => (
   <span className="inline-flex gap-x-1"></span>
+);
+
+export const OwnedByHeader = (language: Language) => (
+  <span className="inline-flex gap-x-1">
+    <User />
+    {getLocalePhrase(language, Phrase.TableHeaderOwnedBy)}
+  </span>
 );

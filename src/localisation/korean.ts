@@ -634,6 +634,7 @@ const KOREAN: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: '로컬 사용량이 이미 최대 디스크 저장 공간 한도 미만입니다.',
   [Phrase.RunStorageScanNoMatchText]: '한도를 초과했지만 삭제 가능한 보호되지 않은 녹화가 없습니다.',
   [Phrase.RunStorageScanNoLimitText]: '스캔을 실행하기 전에 최대 디스크 저장 공간을 0GB보다 크게 설정하세요.',
+  [Phrase.TableHeaderOwnedBy]: '소유자',
 };
 
 export default KOREAN;

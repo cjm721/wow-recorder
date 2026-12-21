@@ -414,7 +414,10 @@ const isManualUtil = (video: RendererVideo) => {
 
 const isArenaUtil = (video: RendererVideo) => {
   return (
-    !isMythicPlusUtil(video) && !isRaidUtil(video) && !isBattlegroundUtil(video)
+    !isMythicPlusUtil(video) &&
+    !isRaidUtil(video) &&
+    !isBattlegroundUtil(video) &&
+    !isManualUtil(video)
   );
 };
 

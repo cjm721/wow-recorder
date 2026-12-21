@@ -634,6 +634,7 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: '当前本地存储占用未超出最大磁盘存储限制。',
   [Phrase.RunStorageScanNoMatchText]: '当前超出限制，但未找到符合条件可删除的未受保护录像。',
   [Phrase.RunStorageScanNoLimitText]: '请先将最大磁盘存储设置为大于 0 GB 再运行扫描。',
+  [Phrase.TableHeaderOwnedBy]: '所有者',
 };
 
 export default CHINESE_SIMPLIFIED;

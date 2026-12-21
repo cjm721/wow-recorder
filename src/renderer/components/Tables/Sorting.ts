@@ -10,6 +10,7 @@ import {
   isRaidUtil,
   raidResultToPercent,
 } from 'renderer/rendererutils';
+import { getVideoFileOwner } from './Cells';
 
 export const resultSort = (
   a: Row<typeof stockFeatures, RendererVideo>,
@@ -132,4 +133,14 @@ export const clipActivitySort = (
   const activityA = getActivityName(a.original, language);
   const activityB = getActivityName(b.original, language);
   return activityB.localeCompare(activityA);
+};
+
+export const ownedBySort = (
+  a: Row<typeof stockFeatures, RendererVideo>,
+  b: Row<typeof stockFeatures, RendererVideo>,
+  language: Language,
+) => {
+  const ownerA = getVideoFileOwner(a.original, language);
+  const ownerB = getVideoFileOwner(b.original, language);
+  return ownerA.localeCompare(ownerB);
 };

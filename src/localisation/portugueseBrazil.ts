@@ -633,6 +633,7 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: 'O uso local já está abaixo do limite configurado.',
   [Phrase.RunStorageScanNoMatchText]: 'Acima do limite, mas nenhuma gravação desprotegida elegível foi encontrada para exclusão.',
   [Phrase.RunStorageScanNoLimitText]: 'Defina o Armazenamento Máximo em Disco acima de 0 GB antes de executar a varredura.',
+  [Phrase.TableHeaderOwnedBy]: 'Proprietário',
 };
 
 export default PORTUGUESE_BRAZIL;

@@ -633,6 +633,7 @@ const RUSSIAN: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: 'Занятое место уже меньше заданного лимита диска.',
   [Phrase.RunStorageScanNoMatchText]: 'Лимит превышен, но подходящих незащищённых записей для удаления не найдено.',
   [Phrase.RunStorageScanNoLimitText]: 'Укажите максимальный объём хранилища больше 0 ГБ перед запуском очистки.',
+  [Phrase.TableHeaderOwnedBy]: 'Владелец',
 };
 
 export default RUSSIAN;

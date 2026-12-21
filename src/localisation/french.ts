@@ -633,6 +633,7 @@ const FRENCH: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: 'L’utilisation du disque est déjà inférieure à la limite configurée.',
   [Phrase.RunStorageScanNoMatchText]: 'Au-dessus de la limite, mais aucun enregistrement non protégé éligible trouvé.',
   [Phrase.RunStorageScanNoLimitText]: 'Définissez un stockage disque maximal supérieur à 0 Go avant de lancer l’analyse.',
+  [Phrase.TableHeaderOwnedBy]: 'Propriétaire',
 };
 
 export default FRENCH;

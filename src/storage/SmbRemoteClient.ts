@@ -12,6 +12,7 @@ import RemoteStorageProvider, {
 import RemoteMetadataCache from './RemoteMetadataCache';
 import { getSharedViewCache } from './RemoteViewCache';
 import SmbLiveUploader from './SmbLiveUploader';
+import { populateManualFileOwners } from './fileOwner';
 
 type SmbDiscoveredEntry = {
   remoteKey: string;
@@ -1499,6 +1500,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     });
 
     this.liveEntryKeys = nextLiveKeys;
+    await populateManualFileOwners(rendererVideos);
 
     void this.pruneExpiredMovedMarkers();
 

@@ -8,6 +8,7 @@ import { Flavour, RawCombatant, RendererVideo } from 'main/types';
 import {
   isArenaUtil,
   isBattlegroundUtil,
+  isManualUtil,
   isMythicPlusUtil,
   isRaidUtil,
   getPlayerClass,
@@ -136,6 +137,25 @@ export default class VideoFilter {
       suggestions.push(...this.getRaidSuggestions(video, language));
     } else if (isMythicPlusUtil(video)) {
       suggestions.push(...this.getDungeonSuggestions(video, language));
+    } else if (isManualUtil(video)) {
+      suggestions.push(...this.getManualSuggestions(video));
+    }
+
+    return suggestions;
+  }
+
+  /**
+   * Get the matches for a manual recording.
+   */
+  private static getManualSuggestions(video: RendererVideo) {
+    const suggestions: VideoTag[] = [];
+
+    if (video.fileOwner) {
+      const safeOwner = video.fileOwner.replace(/\|/g, '');
+      if (safeOwner) {
+        const tag = new VideoTag(206, safeOwner, '<User>', '#bb4420');
+        suggestions.push(tag);
+      }
     }
 
     return suggestions;

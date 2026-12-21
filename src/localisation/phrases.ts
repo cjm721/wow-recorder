@@ -631,6 +631,7 @@ enum Phrase {
   RunStorageScanUnderLimitText,
   RunStorageScanNoMatchText,
   RunStorageScanNoLimitText,
+  TableHeaderOwnedBy,
 }
 
 enum Language {

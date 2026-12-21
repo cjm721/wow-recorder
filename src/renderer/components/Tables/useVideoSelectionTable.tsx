@@ -39,6 +39,7 @@ import {
   populateAffixesCell,
   populateSourceCell,
   populateKillVideoCell,
+  populateOwnedByCell,
 } from './Cells';
 import {
   EncounterHeader,
@@ -55,6 +56,7 @@ import {
   DetailsHeader,
   AffixesHeader,
   ClippedAtHeader,
+  OwnedByHeader,
 } from './Headers';
 import {
   resultSort,
@@ -64,6 +66,7 @@ import {
   detailSort,
   clipActivitySort,
   killVideoCreatorSort,
+  ownedBySort,
 } from './Sorting';
 import { getLocaleCategoryLabel } from 'localisation/translations';
 
@@ -517,6 +520,13 @@ const useVideoSelectionTable = (
       accessorFn: (v) => videoToDate(v),
       header: () => DateHeader(language),
       cell: populateDateCell,
+    },
+    {
+      id: 'Owned By',
+      accessorFn: (v) => v,
+      sortFn: (a, b) => ownedBySort(a, b, language),
+      header: () => OwnedByHeader(language),
+      cell: (ctx) => populateOwnedByCell(ctx, language),
     },
   ];
 

@@ -16,6 +16,7 @@ import DiskSizeMonitor from './DiskSizeMonitor';
 import { ipcMain } from 'electron';
 import assert from 'assert';
 import { send } from 'main/main';
+import { populateManualFileOwners } from './fileOwner';
 
 /**
  * A client for retrieving resources from the cloud.
@@ -129,6 +130,7 @@ export default class DiskClient implements StorageClient {
     // Return this list of videos without those marked for deletion which may still
     // exist for a short time.
     const toDisplay = videoDetails.filter((video) => !video.delete);
+    await populateManualFileOwners(toDisplay);
     console.info('[DiskClient] Loaded', toDisplay.length, 'videos from disk');
     return toDisplay;
   }

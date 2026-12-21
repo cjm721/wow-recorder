@@ -634,6 +634,7 @@ const ENGLISH: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: 'Local storage usage is already under the Max Disk Storage limit.',
   [Phrase.RunStorageScanNoMatchText]: 'Over the limit, but no eligible unprotected recordings matched for deletion.',
   [Phrase.RunStorageScanNoLimitText]: 'Set Max Disk Storage above 0 GB before running a deletion scan.',
+  [Phrase.TableHeaderOwnedBy]: 'Owned By',
 };
 
 export default ENGLISH;

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.16] - 2026-12-21
+### Added
+- Added an **Owned By** column to the Manual recordings table displaying the OS file owner resolved from file permissions (supporting both local files and mapped/UNC SMB shares).
+- Added Manual file owners to the searchable filter suggestions with a user icon.
+
+### Fixed
+- Excluded Manual recordings from `isArenaUtil` so `Win` / `Loss` filter tags no longer appear in the Manual search bar.
+
 ## [1.0.15] - 2026-12-18
 ### Added
 - Added a **Run Deletion Scan** button next to **Automatically Delete Oldest** in General -> Storage (with confirmation dialog and toast summary) to manually scan against **Max Disk Storage** and respect **Only Delete Uploaded** if selected, even when automatic deletion is disabled.

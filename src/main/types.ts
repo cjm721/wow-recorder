@@ -285,6 +285,9 @@ type RendererVideo = Metadata & {
   // Relative key on custom remote storage providers (e.g. SMB/S3) to
   // disambiguate same-timestamp recordings across multiple uploaders.
   remoteKey?: string;
+
+  // OS user owning the file according to file permissions (populated for Manual recordings).
+  fileOwner?: string;
 };
 
 type RendererClip = RendererVideo & { category: VideoCategory.Clips };

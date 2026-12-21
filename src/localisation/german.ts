@@ -634,6 +634,7 @@ const GERMAN: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: 'Die lokale Speichernutzung liegt bereits unter dem konfigurierten Limit.',
   [Phrase.RunStorageScanNoMatchText]: 'Über dem Limit, aber keine passenden ungeschützten Aufnahmen zum Löschen gefunden.',
   [Phrase.RunStorageScanNoLimitText]: 'Legen Sie vor dem Start einen maximalen Festplattenspeicher über 0 GB fest.',
+  [Phrase.TableHeaderOwnedBy]: 'Besitzer',
 };
 
 export default GERMAN;

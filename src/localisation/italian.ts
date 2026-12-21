@@ -633,6 +633,7 @@ const ITALIAN: Translations = {
   [Phrase.RunStorageScanUnderLimitText]: 'Lo spazio utilizzato è già al di sotto del limite impostato.',
   [Phrase.RunStorageScanNoMatchText]: 'Oltre il limite, ma nessuna registrazione non protetta idonea da eliminare.',
   [Phrase.RunStorageScanNoLimitText]: 'Imposta uno spazio massimo su disco superiore a 0 GB prima di avviare la scansione.',
+  [Phrase.TableHeaderOwnedBy]: 'Proprietario',
 };
 
 export default ITALIAN;

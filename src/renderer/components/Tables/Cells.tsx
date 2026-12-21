@@ -516,3 +516,31 @@ export const populateLockedStatusCell = (
     </div>
   );
 };
+
+/**
+ * Resolve the file owner string for a Manual recording, falling back across
+ * correlated viewpoints if needed.
+ */
+export const getVideoFileOwner = (
+  video: RendererVideo,
+  language: Language,
+): string => {
+  const owner =
+    video.fileOwner ||
+    video.multiPov?.find((pov) => Boolean(pov.fileOwner))?.fileOwner;
+  return owner || getLocalePhrase(language, Phrase.Unknown);
+};
+
+export const populateOwnedByCell = (
+  info: CellContext<typeof stockFeatures, RendererVideo, unknown>,
+  language: Language,
+) => {
+  const video = info.getValue() as RendererVideo;
+  const owner = getVideoFileOwner(video, language);
+
+  return (
+    <div className="truncate" title={owner}>
+      {owner}
+    </div>
+  );
+};
