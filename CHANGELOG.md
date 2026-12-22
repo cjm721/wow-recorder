@@ -6,9 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 ### Changed
+### Added
+### Fixed
+
+## [1.0.17] - 2026-12-22
+### Changed
 - Merged upstream Warcraft Recorder tag `7.16.2` (`baseVersion: 7.16.2`).
 - Restyle bulk modification dialogs (Tag, Lock, Delete) to be more natural.
 - Redesign the kill video creator as a video editor, with a preview using the video player controls, a zoomable timeline, undo and redo, and audio waveforms.
+- Integrated `videoActionCloud` confirmation/error handling across `RemoteStorageManager` and `SmbRemoteClient`, preserved the `LIVE` badge in `ProgressText`, and updated the kill video preview player to use `vod://wcr/?path=...` URLs.
+
 ### Added
 - [Issue 950](https://github.com/aza547/wow-recorder/pull/950) - Adds support for Midnight Season 3.
 - [Issue 844](https://github.com/aza547/wow-recorder/issues/844) - Get current encounter list from the server to avoid dependency on client upgrade.
@@ -19,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Issue 806](https://github.com/aza547/wow-recorder/issues/806) - Allow the same viewpoint to be used more than once in a kill video.
 - The kill video editor can now use cloud recordings as well as local ones.
 - Ability to adjust the volume of the game audio and music in kill videos.
+
 ### Fixed
 - [Issue 875](https://github.com/aza547/wow-recorder/issues/875) - Confirm recording lock, tag and delete actions before updating their state, and report failures.
 - [Issue 954](https://github.com/aza547/wow-recorder/issues/954) - Show "Manual" rather than "Unknown" for manual recordings and their clips in the Tag, Lock and Delete dialogs.
