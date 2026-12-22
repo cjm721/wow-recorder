@@ -259,9 +259,17 @@ describe('SmbRemoteClient', () => {
     expect(secondSource.startsWith(cacheDir)).toBe(true);
     expect(fs.existsSync(secondSource)).toBe(true);
 
-    // Protect & tag teammate video.
-    await client.protectVideos([teammateVideo.remoteKey!], true);
-    await client.tagVideos([teammateVideo.remoteKey!], 'phase-3-clean');
+    // Protect & tag teammate video (including a missing ID to verify confirmed IDs).
+    const protectedIds = await client.protectVideos(
+      [teammateVideo.remoteKey!, 'missing-key'],
+      true,
+    );
+    expect(protectedIds).toEqual([teammateVideo.remoteKey!]);
+    const taggedIds = await client.tagVideos(
+      [teammateVideo.remoteKey!, 'missing-key'],
+      'phase-3-clean',
+    );
+    expect(taggedIds).toEqual([teammateVideo.remoteKey!]);
     const afterMutate = sentMessages
       .filter((m) => m.channel === 'setCloudVideos')
       .pop()!.args[0] as RendererVideo[];
@@ -282,7 +290,11 @@ describe('SmbRemoteClient', () => {
 
     // Delete own video and verify it is removed from share and list.
     const ownVideo = afterMutate.find((v) => v.player?._name === 'MyChar')!;
-    await client.deleteVideos([ownVideo.remoteKey!]);
+    const deletedIds = await client.deleteVideos([
+      ownVideo.remoteKey!,
+      'missing-key',
+    ]);
+    expect(deletedIds).toEqual([ownVideo.remoteKey!]);
     const afterDelete = sentMessages
       .filter((m) => m.channel === 'setCloudVideos')
       .pop()!.args[0] as RendererVideo[];

@@ -19,7 +19,9 @@ import {
   getWoWClassColor,
   povDiskFirstNameSort,
   getActivityName,
+  getEncounterName,
   isManualUtil,
+  getKillVideoSources,
 } from 'renderer/rendererutils';
 import { Box } from '@mui/material';
 import { affixImages, classImages, specImages } from 'renderer/images';
@@ -35,7 +37,7 @@ import {
   MessageSquare,
   MessageSquareMore,
 } from 'lucide-react';
-import { Dispatch, SetStateAction } from 'react';
+import { Dispatch, ReactNode, SetStateAction } from 'react';
 import { dungeonAffixesById } from 'main/constants';
 import wcrIcon from '../../../../assets/icon/small-icon.png';
 import LockButton from './LockButton';
@@ -73,7 +75,7 @@ export const populateDurationCell = (
 export const populateEncounterNameCell = (
   info: CellContext<typeof stockFeatures, RendererVideo, unknown>,
 ) => {
-  const encounter = info.getValue() as string;
+  const encounter = getEncounterName(info.row.original);
   return <div className="truncate">{encounter}</div>;
 };
 
@@ -194,18 +196,12 @@ export const populateKillVideoCell = (
   setKillVideoDialogVideoTargetId: Dispatch<SetStateAction<string | null>>,
 ) => {
   const video = ctx.getValue() as RendererVideo;
-  const cloud = [video, ...video.multiPov].filter((rv) => rv.cloud);
-  const disk = [video, ...video.multiPov].filter((rv) => !rv.cloud);
-  const disabled = disk.length < 2;
+  const sources = getKillVideoSources([video, ...video.multiPov]);
+  const disabled = sources.length < 2;
 
   let tooltip = getLocalePhrase(language, Phrase.KillVideoCreatorTooltip);
 
-  if (disabled && cloud.length + disk.length > 1) {
-    tooltip = getLocalePhrase(
-      language,
-      Phrase.KillVideoCreatorTooltipNotEnoughLocal,
-    );
-  } else if (disabled) {
+  if (disabled) {
     tooltip = getLocalePhrase(
       language,
       Phrase.KillVideoCreatorTooltipNotEnoughPov,
@@ -215,18 +211,20 @@ export const populateKillVideoCell = (
   return (
     <Box className="inline-flex">
       <Tooltip content={tooltip}>
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={disabled}
-          onClick={(event) => {
-            stopPropagation(event);
-            setKillVideoDialogVideoTargetId(video.uniqueId);
-            setDialog(DialogType.KILL);
-          }}
-        >
-          <Clapperboard size={18} />
-        </Button>
+        <span className={disabled ? 'cursor-not-allowed' : undefined}>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={disabled}
+            onClick={(event) => {
+              stopPropagation(event);
+              setKillVideoDialogVideoTargetId(video.uniqueId);
+              setDialog(DialogType.KILL);
+            }}
+          >
+            <Clapperboard size={18} />
+          </Button>
+        </span>
       </Tooltip>
     </Box>
   );
@@ -329,7 +327,7 @@ export const populateViewpointCell = (
   }
 
   if (playerName === 'WCR Multipov Name') {
-    playerName = 'Multiview';
+    playerName = 'Multi-viewpoint';
     playerClassColor = '#bb4420';
     specIcon = wcrIcon;
   }
@@ -429,7 +427,15 @@ export const populatePlayerCell = (
   const { player } = video;
 
   if (!player || !player._specID) {
-    return <div>{getLocalePhrase(language, Phrase.Unknown)}</div>;
+    const label = isManualUtil(video)
+      ? Phrase.VideoCategoryManualLabel
+      : Phrase.Unknown;
+
+    return (
+      <div className="pl-2 text-sm truncate">
+        {getLocalePhrase(language, label)}
+      </div>
+    );
   }
 
   const playerClass = getPlayerClass(video);
@@ -495,6 +501,40 @@ export const populateLockCell = (
 
   return <div className="flex justify-center items-center">{icon}</div>;
 };
+
+/**
+ * An icon followed by a muted text label, as used in the dialog tables.
+ */
+export const populateLabelledIconCell = (icon: ReactNode, label: string) => (
+  <div className="flex items-center gap-2 text-sm">
+    {icon}
+    <span className="text-white/40">{label}</span>
+  </div>
+);
+
+export const populateLockLabelCell = (
+  ctx: CellContext<typeof stockFeatures, RendererVideo, unknown>,
+  language: Language,
+) =>
+  populateLabelledIconCell(
+    populateLockCell(ctx),
+    getLocalePhrase(
+      language,
+      ctx.row.original.isProtected ? Phrase.Locked : Phrase.Unlocked,
+    ),
+  );
+
+export const populateStorageLabelCell = (
+  ctx: CellContext<typeof stockFeatures, RendererVideo, unknown>,
+  language: Language,
+) =>
+  populateLabelledIconCell(
+    populateStorageCell(ctx),
+    getLocalePhrase(
+      language,
+      ctx.row.original.cloud ? Phrase.Cloud : Phrase.Disk,
+    ),
+  );
 
 export const populateLockedStatusCell = (
   info: CellContext<typeof stockFeatures, RendererVideo, unknown>,

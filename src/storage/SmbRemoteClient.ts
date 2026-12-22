@@ -2292,12 +2292,12 @@ foreach ($subName in $subDirs) {
     return undefined;
   }
 
-  public async deleteVideos(videoIdentifiers: string[]): Promise<void> {
+  public async deleteVideos(videoIdentifiers: string[]): Promise<string[]> {
     if (!this.del) {
       throw new Error('No delete permission on SMB share');
     }
 
-    const removedNames: string[] = [];
+    const succeededIds: string[] = [];
 
     for (const id of videoIdentifiers) {
       const entry = this.resolveEntry(id);
@@ -2311,25 +2311,29 @@ foreach ($subName in $subDirs) {
         }
         this.knownEntries.delete(entry.remoteKey);
         this.metadataCache.delete(entry.remoteKey);
-        removedNames.push(path.basename(entry.mp4Path, '.mp4'));
+        succeededIds.push(id);
       } catch (err) {
         console.error('[SmbRemoteClient] Failed deleting:', entry.mp4Path, err);
       }
     }
 
-    if (removedNames.length > 0) {
+    if (succeededIds.length > 0) {
       await this.metadataCache.save();
       await this.refreshVideos();
     }
+
+    return succeededIds;
   }
 
   public async protectVideos(
     videoIdentifiers: string[],
     protect: boolean,
-  ): Promise<void> {
+  ): Promise<string[]> {
     if (!this.write) {
       throw new Error('No write permission on SMB share');
     }
+
+    const succeededIds: string[] = [];
 
     for (const id of videoIdentifiers) {
       const entry = this.resolveEntry(id);
@@ -2351,6 +2355,7 @@ foreach ($subName in $subDirs) {
         const newStat = await fs.promises.stat(entry.jsonPath);
         entry.jsonVersion = `${newStat.mtimeMs}:${newStat.size}:${entry.mp4Size}`;
         this.metadataCache.set(entry.remoteKey, entry.jsonVersion, metadata);
+        succeededIds.push(id);
       } catch (err) {
         console.error(
           '[SmbRemoteClient] Failed protecting:',
@@ -2360,19 +2365,24 @@ foreach ($subName in $subDirs) {
       }
     }
 
-    await this.metadataCache.save();
-    await this.refreshVideos();
+    if (succeededIds.length > 0) {
+      await this.metadataCache.save();
+      await this.refreshVideos();
+    }
+
+    return succeededIds;
   }
 
   public async tagVideos(
     videoIdentifiers: string[],
     tag: string,
-  ): Promise<void> {
+  ): Promise<string[]> {
     if (!this.write) {
       throw new Error('No write permission on SMB share');
     }
 
     const trimmedTag = tag && /\S/.test(tag) ? tag : undefined;
+    const succeededIds: string[] = [];
 
     for (const id of videoIdentifiers) {
       const entry = this.resolveEntry(id);
@@ -2394,12 +2404,17 @@ foreach ($subName in $subDirs) {
         const newStat = await fs.promises.stat(entry.jsonPath);
         entry.jsonVersion = `${newStat.mtimeMs}:${newStat.size}:${entry.mp4Size}`;
         this.metadataCache.set(entry.remoteKey, entry.jsonVersion, metadata);
+        succeededIds.push(id);
       } catch (err) {
         console.error('[SmbRemoteClient] Failed tagging:', entry.jsonPath, err);
       }
     }
 
-    await this.metadataCache.save();
-    await this.refreshVideos();
+    if (succeededIds.length > 0) {
+      await this.metadataCache.save();
+      await this.refreshVideos();
+    }
+
+    return succeededIds;
   }
 }

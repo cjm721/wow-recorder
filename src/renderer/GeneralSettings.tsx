@@ -2,7 +2,7 @@ import * as React from 'react';
 import { configSchema } from 'config/configSchema';
 import { AppState, RecStatus } from 'main/types';
 import { useEffect, useRef, useState } from 'react';
-import { HardDrive, Info, Play, Trash2 } from 'lucide-react';
+import { FolderOpen, HardDrive, Info, Play, Trash2 } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { setConfigValues, useSettings } from './useSettings';
 import { pathSelect } from './rendererutils';
@@ -111,7 +111,7 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
   };
 
   const setStoragePath = async () => {
-    const newPath = await pathSelect();
+    const newPath = await pathSelect(config.storagePath);
 
     if (newPath === '') {
       return;
@@ -144,14 +144,28 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
             <Info size={20} className="inline-flex ml-2" />
           </Tooltip>
         </Label>
-        <Input
-          name="storagePath"
-          value={config.storagePath}
-          onClick={setStoragePath}
-          required
-          disabled={isComponentDisabled()}
-          readOnly
-        />
+        <div className="flex">
+          <Input
+            name="storagePath"
+            value={config.storagePath}
+            onClick={setStoragePath}
+            required
+            disabled={isComponentDisabled()}
+            readOnly
+          />
+          <Tooltip
+            content={getLocalePhrase(language, Phrase.OpenFolderButtonTooltip)}
+            side="top"
+          >
+            <Button
+              variant="ghost"
+              disabled={!config.storagePath}
+              onClick={() => ipc.openSystemExplorer(config.storagePath)}
+            >
+              <FolderOpen size={20} />
+            </Button>
+          </Tooltip>
+        </div>
         {config.storagePath === '' && (
           <span className="text-error text-sm">
             {getLocalePhrase(language, Phrase.MustNotBeEmpty)}
@@ -166,7 +180,7 @@ const GeneralSettings: React.FC<IProps> = (props: IProps) => {
       return;
     }
 
-    const newPath = await pathSelect();
+    const newPath = await pathSelect(config.bufferStoragePath);
 
     if (newPath === '') {
       return;

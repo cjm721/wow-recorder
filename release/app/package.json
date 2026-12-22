@@ -2,7 +2,7 @@
   "name": "WarcraftRecorder-CJsFork",
   "productName": "Warcraft Recorder - CJ's Fork",
   "version": "1.0.16",
-  "baseVersion": "7.16.1",
+  "baseVersion": "7.16.2",
   "description": "Warcraft Recorder - CJ's Fork",
   "main": "./dist/main/main.js",
   "author": {

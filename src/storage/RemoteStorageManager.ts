@@ -4,6 +4,7 @@ import {
   Metadata,
   RendererVideo,
   UploadQueueItem,
+  VideoAction,
 } from 'main/types';
 import VideoProcessQueue from 'main/VideoProcessQueue';
 import { getCloudConfig } from 'utils/configUtils';
@@ -153,16 +154,60 @@ export default class RemoteStorageManager {
       clipboard.writeText(shareable);
     });
 
-    ipcMain.on('deleteVideosCloud', async (_event, args) => {
-      const videos = (args as RendererVideo[]).filter((v) => v.cloud);
-      if (videos.length < 1) return;
-
-      const identifiers =
+    ipcMain.handle('videoActionCloud', async (_event, args) => {
+      const action = args[0] as VideoAction;
+      const videos = (args[1] as RendererVideo[]).filter((v) => v.cloud);
+      const getId = (v: RendererVideo) =>
         this.activeProvider === 'wcr'
-          ? videos.map((v) => v.videoName)
-          : videos.map((v) => v.remoteKey || v.videoName);
+          ? v.videoName
+          : v.remoteKey || v.videoName;
+      const identifiers = videos.map(getId);
 
-      this.activeClient.deleteVideos(identifiers);
+      if (videos.length === 0) {
+        return [];
+      }
+
+      if (!(await this.activeClient.ready())) {
+        console.error('[RemoteStorageManager] Failed to process video action', {
+          action: action.type,
+          identifiers,
+          error: 'Remote storage client is not ready',
+        });
+        return [];
+      }
+
+      try {
+        let successfulIds: string[];
+
+        if (action.type === 'protect') {
+          successfulIds = await this.activeClient.protectVideos(
+            identifiers,
+            action.value,
+          );
+        } else if (action.type === 'tag') {
+          successfulIds = await this.activeClient.tagVideos(
+            identifiers,
+            action.value,
+          );
+        } else if (action.type === 'delete') {
+          successfulIds = await this.activeClient.deleteVideos(identifiers);
+        } else {
+          console.error('[RemoteStorageManager] Unsupported video action');
+          return [];
+        }
+
+        const successful = new Set(successfulIds);
+        return videos
+          .filter((video) => successful.has(getId(video)))
+          .map((video) => video.uniqueId);
+      } catch (error) {
+        console.error('[RemoteStorageManager] Failed to process video action', {
+          action: action.type,
+          identifiers,
+          error: String(error),
+        });
+        return [];
+      }
     });
 
     ipcMain.on('videoButtonCloud', async (_event, args) => {
@@ -173,28 +218,6 @@ export default class RemoteStorageManager {
       if (!ready) {
         console.warn('[RemoteStorageManager] Cannot process event', action);
         return;
-      }
-
-      if (action === 'protect') {
-        const protect = args[1] as boolean;
-        const videos = (args[2] as RendererVideo[]).filter((v) => v.cloud);
-        const identifiers =
-          this.activeProvider === 'wcr'
-            ? videos.map((v) => v.videoName)
-            : videos.map((v) => v.remoteKey || v.videoName);
-        if (identifiers.length < 1) return;
-        client.protectVideos(identifiers, protect);
-      }
-
-      if (action === 'tag') {
-        const tag = args[1] as string;
-        const videos = (args[2] as RendererVideo[]).filter((v) => v.cloud);
-        const identifiers =
-          this.activeProvider === 'wcr'
-            ? videos.map((v) => v.videoName)
-            : videos.map((v) => v.remoteKey || v.videoName);
-        if (identifiers.length < 1) return;
-        client.tagVideos(identifiers, tag);
       }
 
       if (action === 'download') {

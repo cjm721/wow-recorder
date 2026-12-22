@@ -1,8 +1,15 @@
-import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+import {
+  contextBridge,
+  ipcRenderer,
+  IpcRendererEvent,
+  webUtils,
+} from 'electron';
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import {
   AudioSourceType,
   DeleteAllUploadedResult,
+  KillVideoAudio,
+  KillVideoSegment,
   RendererVideo,
   SceneItem,
   StorageScanResult,
@@ -13,6 +20,8 @@ export type Channels =
   | 'window'
   | 'videoButtonDisk'
   | 'videoButtonCloud'
+  | 'videoActionDisk'
+  | 'videoActionCloud'
   | 'logPath'
   | 'openURL'
   | 'test'
@@ -26,8 +35,6 @@ export type Channels =
   | 'selectFile'
   | 'getNextKeyPress'
   | 'clip'
-  | 'deleteVideosDisk'
-  | 'deleteVideosCloud'
   | 'writeClipboard'
   | 'getShareableLink'
   | 'doAppUpdate'
@@ -260,17 +267,20 @@ contextBridge.exposeInMainWorld('electron', {
       width: number,
       height: number,
       fps: number,
-      sources: RendererVideo[],
-      audioSegmentIndex: number,
+      sources: KillVideoSegment[],
+      audio: KillVideoAudio,
     ) {
-      ipcRenderer.send(
-        'createKillVideo',
-        width,
-        height,
-        fps,
-        sources,
-        audioSegmentIndex,
-      );
+      ipcRenderer.send('createKillVideo', width, height, fps, sources, audio);
+    },
+
+    getAudioPeaks(videoPath: string): Promise<number[] | null> {
+      return ipcRenderer.invoke('getAudioPeaks', videoPath);
+    },
+
+    // Files dropped onto the page no longer carry a path property, this is
+    // how Electron exposes it now.
+    getPathForFile(file: File) {
+      return webUtils.getPathForFile(file);
     },
 
     clipVideo(video: RendererVideo, offset: number, duration: number) {

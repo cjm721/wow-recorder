@@ -13,9 +13,11 @@ import { z } from 'zod';
 import {
   Affiliation,
   ChatMessageWithId,
+  CurrentRetailEncountersResponse,
   KeystoneTimerResponse,
   PublicGuildInfo,
   TAffiliation,
+  TCurrentRetailEncountersResponse,
   TKeystoneTimerResponse,
 } from 'types/api';
 import WebSocket, { RawData } from 'ws';
@@ -142,6 +144,13 @@ export default class CloudClient implements RemoteStorageProvider {
    * Development API: https://warcraft-recorder-api-dev.alex-kershaw4.workers.dev/api
    */
   private static api = 'https://api.warcraftrecorder.com/api';
+
+  /**
+   * Timeout for user-initiated bulk video actions. The renderer blocks further
+   * actions on the targets (and the tag dialog from closing) until these
+   * settle, so they must not be allowed to hang forever.
+   */
+  private static videoActionTimeoutMs = 15 * 1000;
 
   /**
    * The polling websocket endpoint. This is used to get real-time updates
@@ -441,10 +450,12 @@ export default class CloudClient implements RemoteStorageProvider {
 
     await axios.post(url, videoNames, {
       headers,
+      timeout: CloudClient.videoActionTimeoutMs,
       validateStatus: (s) => this.validateResponseStatus(s),
     });
 
     console.info('[CloudClient] Successfully deleted videos', videoNames);
+    return videoNames;
   }
 
   /**
@@ -463,6 +474,7 @@ export default class CloudClient implements RemoteStorageProvider {
 
     await axios.post(url, body, {
       headers,
+      timeout: CloudClient.videoActionTimeoutMs,
       validateStatus: (s) => this.validateResponseStatus(s),
     });
 
@@ -470,6 +482,7 @@ export default class CloudClient implements RemoteStorageProvider {
       `[CloudClient] Successfully ${protect ? 'protected' : 'unprotected'}`,
       videoNames,
     );
+    return videoNames;
   }
 
   /**
@@ -485,10 +498,12 @@ export default class CloudClient implements RemoteStorageProvider {
 
     await axios.post(url, body, {
       headers,
+      timeout: CloudClient.videoActionTimeoutMs,
       validateStatus: (s) => this.validateResponseStatus(s),
     });
 
     console.info('[CloudClient] Successfully set tag', tag, 'on', videoNames);
+    return videoNames;
   }
 
   /**
@@ -1376,12 +1391,18 @@ export default class CloudClient implements RemoteStorageProvider {
 
     if (key === VideoMessages.PROTECT) {
       console.info('[CloudClient] Batching cloud video protection', value);
+      this.videoUnprotectBatch = this.videoUnprotectBatch.filter(
+        (videoName) => videoName !== value,
+      );
       this.videoProtectBatch.push(value);
       return;
     }
 
     if (key === VideoMessages.UNPROTECT) {
       console.info('[CloudClient] Batching cloud video unprotection', value);
+      this.videoProtectBatch = this.videoProtectBatch.filter(
+        (videoName) => videoName !== value,
+      );
       this.videoUnprotectBatch.push(value);
       return;
     }
@@ -1572,6 +1593,24 @@ export default class CloudClient implements RemoteStorageProvider {
     console.info(
       '[CloudClient] Successfully got keystone timers for',
       mapId,
+      parsed,
+    );
+
+    return parsed;
+  }
+
+  public async getCurrentRetailEncounters(): Promise<TCurrentRetailEncountersResponse> {
+    console.info('[CloudClient] Get current retail encounters');
+    const url = `${CloudClient.api}/encounters/retail/current`;
+
+    const rsp = await axios.get(url, {
+      validateStatus: (s) => this.validateResponseStatus(s),
+    });
+
+    const parsed = CurrentRetailEncountersResponse.parse(rsp.data);
+
+    console.info(
+      '[CloudClient] Successfully got current retail encounters',
       parsed,
     );
 

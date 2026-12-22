@@ -216,6 +216,22 @@ const SideMenu = (props: IProps) => {
     }
   };
 
+  // Counts videos saved to each category while the app is open, so its
+  // badge can briefly animate and make it clear where the video went.
+  const [videoPulses, setVideoPulses] = useState<
+    Partial<Record<VideoCategory, number>>
+  >({});
+
+  useEffect(() => {
+    return ipc.on('videoSaved', (category: unknown) => {
+      const cat = category as VideoCategory;
+
+      setVideoPulses((prev) => {
+        return { ...prev, [cat]: (prev[cat] ?? 0) + 1 };
+      });
+    });
+  }, []);
+
   useEffect(() => {
     window.electron.ipcRenderer.on('updateVersionDisplay', (t: unknown) => {
       if (typeof t === 'string') {
@@ -435,7 +451,10 @@ const SideMenu = (props: IProps) => {
         {getLocaleCategoryLabel(language, tabCategory)}
         {tabCategory === VideoCategory.Manual && renderManualStopStartButton()}
         {tabCategory === VideoCategory.Manual && renderStartFromBufferButton()}
-        <Menu.Item.Badge value={numCategoryVideos} />
+        <Menu.Item.Badge
+          value={numCategoryVideos}
+          pulse={videoPulses[tabCategory]}
+        />
       </Menu.Item>
     );
   };
