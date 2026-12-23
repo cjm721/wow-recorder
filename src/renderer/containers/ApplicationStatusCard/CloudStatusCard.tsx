@@ -39,7 +39,7 @@ const CloudStatusCard = ({
       >
         <div
           id="logo-layer"
-          className="w-full h-full rounded-md bg-background-dark-gradient-to bg-[url('../../assets/icon/wifi.png')] bg-contain bg-no-repeat absolute bg-[calc(100%+20px)] opacity-65"
+          className="w-full h-full rounded-md bg-background-dark-gradient-to absolute opacity-65"
         />
         <div
           id="gradient-layer"

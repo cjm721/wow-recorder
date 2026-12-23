@@ -383,6 +383,10 @@ try {
   });
 };
 
+const CHUNKED_COPY_MAX_CHUNK = 2 * 1024 * 1024;
+const CHUNKED_COPY_MAX_INFLIGHT = 12;
+const CHUNKED_COPY_MAX_INFLIGHT_BYTES = 24 * 1024 * 1024;
+
 const copyFileChunked = async (
   src: string,
   dest: string,
@@ -391,98 +395,187 @@ const copyFileChunked = async (
   progressCallback: (progress: number) => void = () => {},
   transferControl?: TransferThrottleControl,
 ): Promise<void> => {
+  if (totalBytes === 0) {
+    progressCallback(100);
+    return;
+  }
+
   const configuredBps = rateMbps > 0 ? rateMbps * 1024 * 1024 : 0;
   let dynamicMaxBps = Math.max(0, transferControl?.initialMaxBytesPerSec ?? 0);
+  let rateChanged = false;
+  let wakeSignaled = false;
+  let wakeResolver: (() => void) | null = null;
+  let wakeTimer: NodeJS.Timeout | null = null;
+
+  const notifyWake = () => {
+    wakeSignaled = true;
+    if (wakeResolver) {
+      wakeResolver();
+    }
+  };
+
+  const waitForWake = (ms: number): Promise<void> => {
+    if (wakeSignaled) {
+      wakeSignaled = false;
+      return Promise.resolve();
+    }
+    if (ms <= 0) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      wakeResolver = () => {
+        if (wakeTimer) {
+          clearTimeout(wakeTimer);
+          wakeTimer = null;
+        }
+        wakeResolver = null;
+        wakeSignaled = false;
+        resolve();
+      };
+      wakeTimer = setTimeout(() => {
+        wakeTimer = null;
+        wakeResolver = null;
+        wakeSignaled = false;
+        resolve();
+      }, ms);
+    });
+  };
+
   const unregister = transferControl?.register?.((bps) => {
-    dynamicMaxBps = Math.max(0, bps);
+    const nextBps = Math.max(0, bps);
+    if (nextBps !== dynamicMaxBps) {
+      dynamicMaxBps = nextBps;
+      rateChanged = true;
+      notifyWake();
+    }
   });
 
-  const initialEffectiveBps =
-    configuredBps > 0 && dynamicMaxBps > 0
-      ? Math.min(configuredBps, dynamicMaxBps)
-      : configuredBps || dynamicMaxBps;
-
-  // Use 4 MB chunks when unlimited, 1 MB when dynamically controllable, or
-  // smaller chunks when throttled so pacing stays smooth.
-  let chunkSize = 4 * 1024 * 1024;
-  if (initialEffectiveBps > 0) {
-    chunkSize = Math.min(
-      4 * 1024 * 1024,
-      Math.max(256 * 1024, Math.floor(initialEffectiveBps / 4)),
-    );
-  } else if (transferControl) {
-    chunkSize = 1024 * 1024;
-  }
+  const getActiveBps = () => {
+    if (configuredBps > 0 && dynamicMaxBps > 0) {
+      return Math.min(configuredBps, dynamicMaxBps);
+    }
+    return configuredBps || dynamicMaxBps;
+  };
 
   const readHandle = await fs.promises.open(src, 'r');
   const writeHandle = await fs.promises.open(dest, 'w');
+  const inflightWrites = new Set<Promise<void>>();
 
   try {
-    let curBuf = Buffer.allocUnsafe(chunkSize);
-    let nextBuf = Buffer.allocUnsafe(chunkSize);
+    const freeBuffers: Buffer[] = [];
     let readOffset = 0;
     let writtenBytes = 0;
+    let inflightBytes = 0;
+    let nextDispatchAt = 0;
     let lastReportedPct = -1;
+    let writeError: Error | null = null;
 
-    const firstRead = await readHandle.read(curBuf, 0, chunkSize, readOffset);
-    let curBytes = firstRead.bytesRead;
-    readOffset += curBytes;
-
-    while (curBytes > 0) {
-      const chunkStart = Date.now();
-      const writeOffset = writtenBytes;
-      const bytesToWrite = curBytes;
-
-      // Overlap reading the next chunk with writing the current chunk.
-      const nextReadPromise =
-        readOffset < totalBytes
-          ? readHandle.read(nextBuf, 0, chunkSize, readOffset)
-          : Promise.resolve({ bytesRead: 0, buffer: nextBuf });
-
-      const [, nextRead] = await Promise.all([
-        writeHandle.write(curBuf, 0, bytesToWrite, writeOffset),
-        nextReadPromise,
-      ]);
-
-      writtenBytes += bytesToWrite;
-      readOffset += nextRead.bytesRead;
-
-      const pct =
-        totalBytes > 0
-          ? Math.min(100, Math.round((100 * writtenBytes) / totalBytes))
-          : 100;
-
-      if (pct !== lastReportedPct) {
-        progressCallback(pct);
-        lastReportedPct = pct;
+    while (readOffset < totalBytes) {
+      if (writeError) {
+        throw writeError;
       }
 
-      const activeBps =
-        configuredBps > 0 && dynamicMaxBps > 0
-          ? Math.min(configuredBps, dynamicMaxBps)
-          : configuredBps || dynamicMaxBps;
+      if (
+        inflightWrites.size >= CHUNKED_COPY_MAX_INFLIGHT ||
+        inflightBytes >= CHUNKED_COPY_MAX_INFLIGHT_BYTES
+      ) {
+        await waitForWake(5000);
+        continue;
+      }
+
+      const activeBps = getActiveBps();
+      if (rateChanged) {
+        rateChanged = false;
+        nextDispatchAt =
+          activeBps > 0 ? Math.min(nextDispatchAt, Date.now() + 250) : 0;
+      }
 
       if (activeBps > 0) {
-        const expectedMs = (bytesToWrite / activeBps) * 1000;
-        const elapsedMs = Date.now() - chunkStart;
-        if (expectedMs > elapsedMs) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, expectedMs - elapsedMs),
-          );
+        const now = Date.now();
+        if (now < nextDispatchAt) {
+          await waitForWake(nextDispatchAt - now);
+          continue;
         }
+      } else {
+        nextDispatchAt = 0;
       }
 
-      const tmp = curBuf;
-      curBuf = nextBuf;
-      nextBuf = tmp;
-      curBytes = nextRead.bytesRead;
+      const chunkSize =
+        activeBps > 0
+          ? Math.min(
+              CHUNKED_COPY_MAX_CHUNK,
+              Math.max(256 * 1024, Math.floor(activeBps / 4)),
+            )
+          : CHUNKED_COPY_MAX_CHUNK;
+
+      const bytesToRead = Math.min(totalBytes - readOffset, chunkSize);
+      const chunkBuf =
+        freeBuffers.pop() ?? Buffer.allocUnsafe(CHUNKED_COPY_MAX_CHUNK);
+      const { bytesRead } = await readHandle.read(
+        chunkBuf,
+        0,
+        bytesToRead,
+        readOffset,
+      );
+
+      if (bytesRead <= 0) {
+        freeBuffers.push(chunkBuf);
+        break;
+      }
+
+      const writeOffset = readOffset;
+      readOffset += bytesRead;
+      inflightBytes += bytesRead;
+
+      if (activeBps > 0) {
+        const now = Date.now();
+        nextDispatchAt =
+          Math.max(now, nextDispatchAt) + (bytesRead / activeBps) * 1000;
+      }
+
+      const writeTask = writeHandle
+        .write(chunkBuf, 0, bytesRead, writeOffset)
+        .then(() => {
+          writtenBytes += bytesRead;
+          const pct = Math.min(
+            100,
+            Math.round((100 * writtenBytes) / totalBytes),
+          );
+          if (pct !== lastReportedPct) {
+            progressCallback(pct);
+            lastReportedPct = pct;
+          }
+        })
+        .catch((err: unknown) => {
+          if (!writeError) {
+            writeError = err instanceof Error ? err : new Error(String(err));
+          }
+        })
+        .finally(() => {
+          inflightWrites.delete(writeTask);
+          inflightBytes -= bytesRead;
+          freeBuffers.push(chunkBuf);
+          notifyWake();
+        });
+
+      inflightWrites.add(writeTask);
     }
 
-    if (totalBytes === 0) {
-      progressCallback(100);
+    if (inflightWrites.size > 0) {
+      await Promise.allSettled(inflightWrites);
+    }
+
+    if (writeError) {
+      throw writeError;
     }
   } finally {
     unregister?.();
+    if (wakeTimer) {
+      clearTimeout(wakeTimer);
+    }
+    if (inflightWrites.size > 0) {
+      await Promise.allSettled(inflightWrites);
+    }
     await readHandle.close();
     await writeHandle.close();
   }

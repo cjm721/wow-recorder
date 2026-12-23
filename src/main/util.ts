@@ -1152,6 +1152,42 @@ const resolveFmp4TrackFilter = async (
   return keepTrackIds;
 };
 
+const TRANSIENT_SMB_ERROR_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+
+const runWithMovedRetry = async <T>(
+  filePath: string,
+  operation: (targetPath: string) => Promise<T>,
+): Promise<{ path: string; result: T }> => {
+  let lastErr: unknown;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const result = await operation(filePath);
+      return { path: filePath, result };
+    } catch (err) {
+      lastErr = err;
+      const redirectTarget = await resolveMovedVodTarget(filePath);
+      if (redirectTarget) {
+        try {
+          const result = await operation(redirectTarget);
+          return { path: redirectTarget, result };
+        } catch (redirectErr) {
+          lastErr = redirectErr;
+        }
+      }
+
+      const code = (lastErr as NodeJS.ErrnoException)?.code;
+      if (!code || !TRANSIENT_SMB_ERROR_CODES.has(code) || attempt === 4) {
+        break;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 60 * (attempt + 1)));
+    }
+  }
+
+  throw lastErr;
+};
+
 const VOD_CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
@@ -1203,34 +1239,25 @@ const handleSafeVodRequest = async (request: Request) => {
       let manifestRaw: string;
 
       try {
-        manifestRaw = await fspromise.readFile(resolvedManifestPath, 'utf-8');
+        const resolved = await runWithMovedRetry(filePath, (target) =>
+          fspromise.readFile(target, 'utf-8'),
+        );
+        resolvedManifestPath = resolved.path;
+        manifestRaw = resolved.result;
       } catch (err) {
-        const redirectTarget = await resolveMovedVodTarget(filePath);
-        if (redirectTarget) {
-          try {
-            resolvedManifestPath = redirectTarget;
-            manifestRaw = await fspromise.readFile(
-              resolvedManifestPath,
-              'utf-8',
-            );
-          } catch (redirectErr) {
-            console.error(
-              '[Util] Error reading redirected M3U8 file:',
-              redirectErr,
-              resolvedManifestPath,
-            );
-            return new Response('', {
-              status: 404,
-              statusText: 'File Not Found',
-            });
-          }
-        } else {
-          console.error('[Util] Error reading M3U8 file:', err, filePath);
+        const code = (err as NodeJS.ErrnoException)?.code;
+        console.error('[Util] Error reading M3U8 file:', err, filePath);
+        if (code && TRANSIENT_SMB_ERROR_CODES.has(code)) {
           return new Response('', {
-            status: 404,
-            statusText: 'File Not Found',
+            status: 503,
+            statusText: 'Service Unavailable',
+            headers: VOD_CORS_HEADERS,
           });
         }
+        return new Response('', {
+          status: 404,
+          statusText: 'File Not Found',
+        });
       }
 
       const rewritten = rewriteHlsManifestForVod(
@@ -1251,33 +1278,27 @@ const handleSafeVodRequest = async (request: Request) => {
     let stats: Stats;
 
     try {
-      // This will throw if the file doesn't exist.
-      stats = await fspromise.stat(resolvedMediaPath);
+      const resolved = await runWithMovedRetry(filePath, (target) =>
+        fspromise.stat(target),
+      );
+      resolvedMediaPath = resolved.path;
+      stats = resolved.result;
     } catch (err) {
-      const redirectTarget = await resolveMovedVodTarget(filePath);
-      if (redirectTarget) {
-        try {
-          resolvedMediaPath = redirectTarget;
-          stats = await fspromise.stat(resolvedMediaPath);
-        } catch (redirectErr) {
-          console.error(
-            '[Util] Error stating redirected file:',
-            redirectErr,
-            resolvedMediaPath,
-          );
-          return new Response('', {
-            status: 404,
-            statusText: 'File Not Found',
-          });
-        }
-      } else {
-        console.error('[Util] Error stating file:', err, filePath);
+      const code = (err as NodeJS.ErrnoException)?.code;
+      console.error('[Util] Error stating file:', err, filePath);
 
+      if (code && TRANSIENT_SMB_ERROR_CODES.has(code)) {
         return new Response('', {
-          status: 404,
-          statusText: 'File Not Found',
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: VOD_CORS_HEADERS,
         });
       }
+
+      return new Response('', {
+        status: 404,
+        statusText: 'File Not Found',
+      });
     }
 
     const fileSize = stats.size;

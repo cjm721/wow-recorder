@@ -418,4 +418,70 @@ describe('SmbLiveUploader', () => {
     const entries = await fs.promises.readdir(remoteDir);
     expect(entries).toHaveLength(0);
   });
+
+  test('pipelines multiple concurrent writes over high-latency SMB targets', async () => {
+    const srcDir = await makeTempDir('wcr-live-pipe-src-');
+    const remoteDir = await makeTempDir('wcr-live-pipe-dst-');
+    const srcFile = path.join(srcDir, 'large-recording.mp4');
+
+    const payload = Buffer.concat([
+      Buffer.from('ftypmp42moov-hdr-moof'),
+      Buffer.alloc(10 * 1024 * 1024, 0x5a),
+    ]);
+    await fs.promises.writeFile(srcFile, payload);
+
+    let currentInflight = 0;
+    let peakInflight = 0;
+    const origOpen = fs.promises.open.bind(fs.promises);
+    const openSpy = jest
+      .spyOn(fs.promises, 'open')
+      .mockImplementation(async (p, flags, mode) => {
+        const handle = await origOpen(p, flags, mode);
+        if (String(p).includes('wcr-live-pipe-dst-') && flags === 'w') {
+          const origWrite = handle.write.bind(handle);
+          handle.write = (async (
+            buffer: Buffer,
+            offset?: number,
+            length?: number,
+            position?: number,
+          ) => {
+            currentInflight += 1;
+            peakInflight = Math.max(peakInflight, currentInflight);
+            try {
+              await sleep(60);
+              return await origWrite(buffer, offset, length, position);
+            } finally {
+              currentInflight -= 1;
+            }
+          }) as typeof handle.write;
+        }
+        return handle;
+      });
+
+    try {
+      const uploader = new SmbLiveUploader();
+      uploader.startSession({
+        sourcePath: srcFile,
+        targetDir: remoteDir,
+        rateLimitMbps: -1,
+      });
+
+      const ok = await uploader.finalizeSession({
+        sourcePath: srcFile,
+        finalBaseName: 'Pipelined.mp4',
+        rateLimitMbps: -1,
+        metadata: makeMeta(),
+      });
+
+      expect(ok).toBe(true);
+      expect(peakInflight).toBeGreaterThan(1);
+
+      const finalMp4 = await fs.promises.readFile(
+        path.join(remoteDir, 'Pipelined.mp4'),
+      );
+      expect(finalMp4.equals(payload)).toBe(true);
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
 });

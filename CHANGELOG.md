@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.18] - 2026-12-23
+### Changed
+- Upgraded `SmbLiveUploader` and `SmbRemoteClient`'s `copyFileChunked` to use pipelined concurrent writes (`2 MB` chunks, up to `12` in-flight / `24 MB` window), non-blocking live `.m3u8`/`.json` manifest refreshes, and dispatch-rate pacing so remote high-latency (e.g. 200 ms ping) SMB uploads saturate available bandwidth.
+- Removed the `wifi.png` background art from `CloudStatusCard`.
+
+### Fixed
+- Retried transient SMB lock/delete-pending errors (`EPERM`, `EBUSY`, `EACCES`) in `handleSafeVodRequest` while checking `.moved.json` redirects, used `renameWithRetry` in `writeFileAtomic`, and wrote `.moved.json` redirects before unlinking `LIVE/*.m3u8` / `.json`.
+- Fixed bulk upload and download (`renderBulkTransferButton`) when multiple fights are selected (including repeated pulls of the same boss/roster/result via timestamp-aware `isSameViewpoint`, counterpart checks against `categoryState`, Disk-only/Cloud-only filter support, and stable `BulkTransferDialog` mounting).
+
 ## [1.0.17] - 2026-12-22
 ### Changed
 - Merged upstream Warcraft Recorder tag `7.16.2` (`baseVersion: 7.16.2`).

@@ -1339,6 +1339,20 @@ const isSameViewpoint = (a: RendererVideo, b: RendererVideo) => {
     return false;
   }
 
+  if (a.category !== b.category) {
+    return false;
+  }
+
+  // Separate pulls of the same boss, roster, and result share a uniqueHash,
+  // so require start times within 60s (matching VideoCorrelator).
+  if (
+    a.start === undefined ||
+    b.start === undefined ||
+    !areDatesWithinSeconds(new Date(a.start), new Date(b.start), 60)
+  ) {
+    return false;
+  }
+
   if (a.player?._GUID && b.player?._GUID) {
     return a.player._GUID === b.player._GUID;
   }
@@ -1347,12 +1361,11 @@ const isSameViewpoint = (a: RendererVideo, b: RendererVideo) => {
     return a.player._name === b.player._name;
   }
 
-  // Manual recordings have no combat-log player; match by start timestamp.
+  // Manual recordings have no combat-log player; match live SMB vs local by start timestamp.
   return Boolean(
     a.category === VideoCategory.Manual &&
       b.category === VideoCategory.Manual &&
-      a.start !== undefined &&
-      b.start !== undefined &&
+      (a.live || b.live) &&
       Math.abs(a.start - b.start) <= 5000,
   );
 };

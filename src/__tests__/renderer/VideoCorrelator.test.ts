@@ -1,4 +1,5 @@
 import VideoCorrelator from '../../renderer/VideoCorrelator';
+import { isSameViewpoint } from '../../renderer/rendererutils';
 import { Flavour, RendererVideo } from '../../main/types';
 import { VideoCategory } from '../../types/VideoCategory';
 
@@ -51,5 +52,43 @@ describe('VideoCorrelator', () => {
     // Original input objects stay clean for repeated correlations across renders.
     expect(localVideo.multiPov).toHaveLength(0);
     expect(firstPass[0].multiPov).toHaveLength(0);
+  });
+
+  test('isSameViewpoint distinguishes separate boss pulls with identical hash/player while matching live/cloud counterparts', () => {
+    const pull1 = makeVideo(
+      'boss-pull-1',
+      false,
+      'Tank',
+      'same-hash',
+      1700000000000,
+    );
+    const pull2 = makeVideo(
+      'boss-pull-2',
+      false,
+      'Tank',
+      'same-hash',
+      1700000300000,
+    );
+    const pull1Live = {
+      ...makeVideo(
+        'Tank-Illidan - obs - Boss',
+        true,
+        'Tank',
+        'same-hash',
+        1700000002000,
+      ),
+      live: true,
+    };
+    const pull1FinalCloud = makeVideo(
+      'boss-pull-1',
+      true,
+      'Tank',
+      'same-hash',
+      1700000000000,
+    );
+
+    expect(isSameViewpoint(pull1, pull2)).toBe(false);
+    expect(isSameViewpoint(pull1, pull1Live)).toBe(true);
+    expect(isSameViewpoint(pull1, pull1FinalCloud)).toBe(true);
   });
 });

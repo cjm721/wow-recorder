@@ -697,17 +697,29 @@ const CategoryPage = (props: IProps) => {
     };
 
     const renderBulkTransferButton = (upload: boolean) => {
-      const toTransfer = selectedViewpoints
-        .filter((rv) => !rv.live && rv.cloud === !upload)
-        .filter(
-          (rv) =>
-            selectedViewpoints.filter((v) => isSameViewpoint(v, rv)).length < 2, // If we have 2 or more viewpoints matching then one must be disk and one cloud.
+      const seen = new Set<string>();
+      const toTransfer = selectedViewpoints.filter((rv) => {
+        if (rv.live || rv.cloud !== !upload || seen.has(rv.uniqueId)) {
+          return false;
+        }
+        const alreadyInTargetStorage = categoryState.some(
+          (candidate) =>
+            candidate.cloud === upload && isSameViewpoint(candidate, rv),
         );
+        if (alreadyInTargetStorage) {
+          return false;
+        }
+        seen.add(rv.uniqueId);
+        return true;
+      });
 
       const noPermission = upload && !write;
+      const blockedByFilter =
+        (upload && storageFilter === StorageFilter.CLOUD) ||
+        (!upload && storageFilter === StorageFilter.DISK);
 
       const disabled =
-        storageFilter !== StorageFilter.BOTH ||
+        blockedByFilter ||
         toTransfer.length < 1 ||
         noPermission ||
         !cloudStatus.authorized;
@@ -716,7 +728,7 @@ const CategoryPage = (props: IProps) => {
         ? getLocalePhrase(language, Phrase.BulkUploadButtonTooltip)
         : getLocalePhrase(language, Phrase.BulkDownloadButtonTooltip);
 
-      if (storageFilter !== StorageFilter.BOTH) {
+      if (blockedByFilter) {
         tooltip = getLocalePhrase(language, Phrase.DisabledDueToFilter);
       } else if (noPermission) {
         tooltip = getLocalePhrase(language, Phrase.GuildNoPermission);
@@ -732,7 +744,6 @@ const CategoryPage = (props: IProps) => {
         <Tooltip content={tooltip}>
           <div>
             <BulkTransferDialog
-              key={toTransfer.map((v) => v.videoName).join(',')} // Forces a remount on selection change.
               inScope={toTransfer}
               appState={appState}
               upload={upload}
