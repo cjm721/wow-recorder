@@ -29,6 +29,7 @@ export const getSettings = (): ConfigurationSchema => {
     eraLogPath: getConfigValue<string>('eraLogPath'),
     retailPtrLogPath: getConfigValue<string>('retailPtrLogPath'),
     storageLimit: getConfigValue<boolean>('storageLimit'),
+    storageLimitUploadedOnly: getConfigValue<boolean>('storageLimitUploadedOnly'),
     maxStorage: getConfigValue<number>('maxStorage'),
     minEncounterDuration: getConfigValue<number>('minEncounterDuration'),
     monitorIndex: getConfigValue<number>('monitorIndex'),
@@ -49,6 +50,8 @@ export const getSettings = (): ConfigurationSchema => {
     recordSoloShuffle: getConfigValue<boolean>('recordSoloShuffle'),
     recordBattlegrounds: getConfigValue<boolean>('recordBattlegrounds'),
     obsOutputResolution: getConfigValue<string>('obsOutputResolution'),
+    customResolution: getConfigValue<boolean>('customResolution'),
+    customOutputResolution: getConfigValue<string>('customOutputResolution'),
     obsFPS: getConfigValue<number>('obsFPS'),
     obsForceMono: getConfigValue<boolean>('obsForceMono'),
     obsQuality: getConfigValue<string>('obsQuality'),
@@ -141,6 +144,7 @@ export const getSettings = (): ConfigurationSchema => {
     foreverLogPath: getConfigValue<string>('foreverLogPath'),
     showAllGamesLogPathSettings: getConfigValue<boolean>('showAllGamesLogPathSettings'),
     cloudUploadForever: getConfigValue<boolean>('cloudUploadForever'),
+    latestSeasonName: getConfigValue<string>('latestSeasonName'),
     /* eslint-enable prettier/prettier */
   };
 

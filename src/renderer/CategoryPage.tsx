@@ -25,6 +25,7 @@ import {
   CloudDownload,
   ArrowLeftFromLine,
   ArrowRightToLine,
+  Users,
   Cloud,
 } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
@@ -36,6 +37,7 @@ import {
   buildRelevantCharacterKeySet,
   findClipParent,
   getFriendlyCodecName,
+  getRosterCoverage,
   getVideoCategoryFilter,
   getVideoParent,
   getVideoStorageFilter,
@@ -370,7 +372,7 @@ const CategoryPage = (props: IProps) => {
    * or disk-over-cloud parent swaps are reflected immediately.
    */
   const getActiveParentVideo = (
-    selectedRows: ReturnType<typeof table.getSelectedRowModel>['rows'],
+    selectedRows = table.getSelectedRowModel().rows,
   ): RendererVideo | null => {
     const selectedRow = selectedRows[0];
 
@@ -468,15 +470,22 @@ const CategoryPage = (props: IProps) => {
   };
 
   const renderDrawerClosed = () => {
+    const video = getActiveParentVideo();
+    const roster = video ? getRosterCoverage(video) : null;
+
     return (
       <div className="h-full relative">
         <Button
           onClick={() => setAppState((prev) => ({ ...prev, chatOpen: true }))}
           variant="ghost"
-          className="absolute top-0 right-0 m-2"
+          className="absolute top-0 right-0 m-2 h-auto flex-col gap-y-2"
           size="xs"
         >
           <ArrowLeftFromLine size={18} />
+          <span className="flex flex-col items-center gap-y-0.5 font-semibold tabular-nums">
+            <Users size={18} />
+            {roster && roster.total > 0 && `${roster.covered}/${roster.total}`}
+          </span>
         </Button>
       </div>
     );
@@ -621,7 +630,12 @@ const CategoryPage = (props: IProps) => {
 
       const pending = isPending(toLock);
       const disabled = noPermission || toLock.length < 1 || pending;
-      const icon = lock ? <LockKeyhole size={18} /> : <LockOpen size={18} />;
+      let icon = lock ? <LockKeyhole size={18} /> : <LockOpen size={18} />;
+
+      // Other actions disable the button, but only locking should show progress.
+      if (isPending(toLock, 'protect')) {
+        icon = <CircularProgress color="inherit" size={18} />;
+      }
 
       let tooltip = '';
 
@@ -643,7 +657,7 @@ const CategoryPage = (props: IProps) => {
               onClick={() => run({ type: 'protect', value: lock }, toLock)}
               className="border border-background"
             >
-              {pending ? <CircularProgress color="inherit" size={18} /> : icon}
+              {icon}
             </Button>
           </div>
         </Tooltip>
@@ -671,28 +685,25 @@ const CategoryPage = (props: IProps) => {
       ];
 
       return (
-        <Tooltip content={tooltip}>
-          <div>
-            <DeleteDialog
-              open={dialog === DialogType.DELETE}
-              onOpenChange={setDeleteDialog}
-              targetVideoIds={ids}
-              parentLookupMap={parentLookupMap}
-              setVideoState={setVideoState}
-              language={language}
-              appState={appState}
-            >
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={disabled}
-                className="border border-background"
-              >
-                <Trash size={18} />
-              </Button>
-            </DeleteDialog>
-          </div>
-        </Tooltip>
+        <DeleteDialog
+          tooltip={tooltip}
+          open={dialog === DialogType.DELETE}
+          onOpenChange={setDeleteDialog}
+          targetVideoIds={ids}
+          parentLookupMap={parentLookupMap}
+          setVideoState={setVideoState}
+          language={language}
+          appState={appState}
+        >
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            className="border border-background"
+          >
+            <Trash size={18} />
+          </Button>
+        </DeleteDialog>
       );
     };
 
@@ -741,24 +752,21 @@ const CategoryPage = (props: IProps) => {
       );
 
       return (
-        <Tooltip content={tooltip}>
-          <div>
-            <BulkTransferDialog
-              inScope={toTransfer}
-              appState={appState}
-              upload={upload}
-            >
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={disabled}
-                className="border border-background"
-              >
-                {icon}
-              </Button>
-            </BulkTransferDialog>
-          </div>
-        </Tooltip>
+        <BulkTransferDialog
+          tooltip={tooltip}
+          inScope={toTransfer}
+          appState={appState}
+          upload={upload}
+        >
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            className="border border-background"
+          >
+            {icon}
+          </Button>
+        </BulkTransferDialog>
       );
     };
 

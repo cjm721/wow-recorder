@@ -2,16 +2,22 @@ import ElectronStore from 'electron-store';
 import { Channels } from 'main/preload';
 import {
   AudioSourceType,
+  DeleteAllUploadedResult,
   KillVideoAudio,
   KillVideoSegment,
+  RecorderPerformance,
   RendererVideo,
   SceneItem,
+  StorageScanResult,
 } from 'main/types';
 import { ObsProperty, SceneItemPosition, SourceDimensions } from 'noobs';
 import { TChatMessageWithId } from 'types/api';
 
 declare global {
   interface Window {
+    // Easy way to test the new season dialog from the dev console.
+    openNewSeasonDialog: (seasonName: string, updateAvailable: boolean) => void;
+
     electron: {
       store: ElectronStore;
       ipcRenderer: {
@@ -59,6 +65,8 @@ declare global {
             cropBottom: number;
           },
         ): void;
+
+        getPerformance(): Promise<RecorderPerformance | null>;
 
         audioSettingsOpen(): Promise<void>;
         audioSettingsClosed(): Promise<void>;
@@ -108,6 +116,18 @@ declare global {
         setOpenInstantReplayFile(path: string | null): void;
         refreshCombatLogStatus(): void;
         refreshDiskStatus(): void;
+        resolveRemotePlaybackSource(video: RendererVideo): Promise<string>;
+        testSmbConnection(targetPath: string): Promise<{
+          ok: boolean;
+          readable: boolean;
+          writable: boolean;
+          error?: string;
+        }>;
+        getRemoteCacheUsage(): Promise<number>;
+        clearRemoteCache(): Promise<void>;
+        refreshRemoteVideos(): Promise<void>;
+        deleteAllUploadedDiskVideos(): Promise<DeleteAllUploadedResult>;
+        runDiskStorageScan(): Promise<StorageScanResult>;
       };
     };
   }

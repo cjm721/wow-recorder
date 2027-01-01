@@ -10,15 +10,19 @@ export default class VideoCorrelator {
    * Walk the raw video list and correlate them into a single list. This is
    * done by looking for videos with the same hash and start time, and
    * linking them together.
+   *
+   * This copies the videos rather than mutating them. A parent must be a new
+   * object when only its children change, or the React compiler will treat it
+   * as unchanged and components will render stale data.
    */
   public static correlate(raw: RendererVideo[]) {
     // Clone entries before linking multiPov so React Compiler and table row
     // memoization see a new parent reference whenever viewpoints change.
-    const cloned = raw.map((rv) => ({ ...rv, multiPov: [] }));
+    const videos = raw.map((rv): RendererVideo => ({ ...rv, multiPov: [] }));
 
     const correlated: RendererVideo[] = [];
-    const disk = cloned.filter((rv) => !rv.cloud);
-    const cloud = cloned.filter((rv) => rv.cloud);
+    const disk = videos.filter((rv) => !rv.cloud);
+    const cloud = videos.filter((rv) => rv.cloud);
 
     disk.forEach((rv) => VideoCorrelator.correlateVideo(rv, correlated));
     cloud.forEach((rv) => VideoCorrelator.correlateVideo(rv, correlated));

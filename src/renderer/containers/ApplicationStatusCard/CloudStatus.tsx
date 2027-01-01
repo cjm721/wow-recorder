@@ -1,26 +1,23 @@
+import { ConfigurationSchema } from 'config/configSchema';
 import { Phrase } from 'localisation/phrases';
 import { getLocalePhrase } from 'localisation/translations';
 import { CloudDownload, CloudUpload, Eye } from 'lucide-react';
 import { AppState, CloudState } from 'main/types';
-import { Dispatch, SetStateAction, useEffect, useState } from 'react';
-import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from 'renderer/components/HoverCard/HoverCard';
+import { useEffect, useState } from 'react';
+import Progress from 'renderer/components/Progress/Progress';
 import Separator from 'renderer/components/Separator/Separator';
-import StatusLight, {
-  StatusLightVariant,
-} from 'renderer/components/StatusLight/StatusLight';
+import { StatusLightVariant } from 'renderer/components/StatusLight/StatusLight';
+import ExpandableStatusCard, { ExpandableProps } from './ExpandableStatusCard';
+import StatusCardHeader from './StatusCardHeader';
 
-type StatusProps = {
+type StatusProps = ExpandableProps & {
   appState: AppState;
-  setPreviewEnabled: Dispatch<SetStateAction<boolean>>;
+  config: ConfigurationSchema;
 };
 
 const ipc = window.electron.ipcRenderer;
 
-const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
+const CloudStatus = ({ appState, config, open, setOpen }: StatusProps) => {
   const { cloudStatus, language } = appState;
 
   const [cloudState, setCloudState] = useState<CloudState>({
@@ -69,9 +66,10 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
 
   const [now, setNow] = useState(() => Date.now());
 
+  const isSmb = cloudStatus.provider === 'smb';
   const isSmbConnected =
     cloudStatus.enabled &&
-    cloudStatus.provider === 'smb' &&
+    isSmb &&
     cloudStatus.authenticated &&
     cloudStatus.authorized;
 
@@ -92,8 +90,6 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
     return () => clearInterval(id);
   }, [isPollTimerActive, nextPollAt]);
 
-  const statusLightsClasses = 'w-1.5 h-full rounded-l-md rounded-r-none';
-
   const remainingPollMs =
     isPollTimerActive && nextPollAt !== undefined
       ? Math.max(0, nextPollAt - now)
@@ -104,47 +100,193 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
       : 0;
   const remainingPollSec = Math.ceil(remainingPollMs / 1000);
 
-  let status: string;
-  let variant: StatusLightVariant;
-  let description = <></>;
+  const busy =
+    Boolean(cloudStatus.loading) ||
+    cloudState.queuedDownloads > 0 ||
+    cloudState.queuedUploads > 0;
 
-  if (!cloudStatus.enabled) {
-    status = getLocalePhrase(language, Phrase.StatusTitleDisconnected);
-    variant = 'disconnected';
+  const getStatus = (): {
+    title: Phrase;
+    description: Phrase;
+    variant: StatusLightVariant;
+  } => {
+    if (!cloudStatus.enabled) {
+      return {
+        title: Phrase.StatusTitleDisconnected,
+        description: Phrase.StatusDescrDisconnected,
+        variant: 'disconnected',
+      };
+    }
 
-    description = (
-      <div className="flex flex-col gap-y-2">
-        <h2 className="text-sm font-semibold">{status}</h2>
-        <Separator className="my-1" />
-        <p className="text-xs text-popover-foreground/60">
-          {getLocalePhrase(language, Phrase.StatusDescrDisconnected)}
-        </p>
+    if (isSmb) {
+      if (!cloudStatus.authenticated || !cloudStatus.authorized) {
+        return {
+          title: Phrase.StatusTitleNotAuthorized,
+          description: Phrase.StatusDescrInvalidPath,
+          variant: 'error',
+        };
+      }
+
+      return {
+        title: Phrase.StatusTitleConnected,
+        description: Phrase.StatusDescrConnected,
+        variant: busy ? 'active' : 'connected',
+      };
+    }
+
+    if (!cloudStatus.authenticated) {
+      return {
+        title: Phrase.StatusTitleNotAuthenticated,
+        description: Phrase.StatusDescrNotAuthenticated,
+        variant: 'error',
+      };
+    }
+
+    if (!cloudStatus.authorized) {
+      return cloudStatus.guild
+        ? {
+            title: Phrase.StatusTitleNotAuthorized,
+            description: Phrase.StatusDescrNotAuthorized,
+            variant: 'error',
+          }
+        : {
+            title: Phrase.StatusTitleNoGuild,
+            description: Phrase.StatusDescrNoGuild,
+            variant: 'error',
+          };
+    }
+
+    if (cloudStatus.migrated) {
+      return {
+        title: Phrase.StatusTitleMigrated,
+        description: Phrase.StatusDescrMigrated,
+        variant: 'error',
+      };
+    }
+
+    return {
+      title: Phrase.StatusTitleConnected,
+      description: Phrase.StatusDescrConnected,
+      variant: busy ? 'active' : 'connected',
+    };
+  };
+
+  const { title, description, variant } = getStatus();
+
+  const transfers = [
+    {
+      label: Phrase.CloudDownloading,
+      Icon: CloudDownload,
+      progress: cloudState.downloadProgress,
+      queued: cloudState.queuedDownloads,
+    },
+    {
+      label: Phrase.CloudUploading,
+      Icon: CloudUpload,
+      progress: cloudState.uploadProgress,
+      queued: cloudState.queuedUploads,
+    },
+  ].filter((transfer) => transfer.queued > 0);
+
+  // When expanded these are in the details instead.
+  const showTransfers = (expanded: boolean) =>
+    !expanded && transfers.length > 0;
+
+  // Describes the connection in a sentence, with the values highlighted.
+  const renderSummary = () => {
+    const permissions = [
+      cloudStatus.read && Phrase.PermissionReadLabel,
+      cloudStatus.write && Phrase.PermissionWriteLabel,
+      cloudStatus.del && Phrase.PermissionDeleteLabel,
+    ]
+      .filter((phrase) => phrase !== false)
+      .map((phrase) => getLocalePhrase(language, phrase))
+      .join(', ');
+
+    const values: Record<string, string> = {
+      '{guild}': cloudStatus.guild,
+      '{user}': config.cloudAccountName,
+      '{permissions}': permissions,
+    };
+
+    return (
+      <p className="break-words text-xs text-popover-foreground/60">
+        {getLocalePhrase(language, Phrase.CloudConnectionSummary)
+          .split(/(\{\w+\})/)
+          .map((part) =>
+            part in values ? (
+              <span
+                key={part}
+                className="font-semibold text-popover-foreground"
+              >
+                {values[part]}
+              </span>
+            ) : (
+              part
+            ),
+          )}
+      </p>
+    );
+  };
+
+  const renderUsage = () => {
+    const { usage, limit } = cloudStatus;
+    const usageGB = Math.round(usage / 1024 ** 3);
+    const limitGB = Math.round(limit / 1024 ** 3);
+    const percent = limit > 0 ? Math.min(100, (100 * usage) / limit) : 0;
+
+    return (
+      <div className="flex flex-col gap-y-1.5 text-xs">
+        <div className="flex justify-between gap-x-4">
+          <span className="text-popover-foreground/60">
+            {getLocalePhrase(language, Phrase.CloudUsageDescription)}
+          </span>
+          <span className="shrink-0 font-semibold tabular-nums">
+            {usageGB}GB / {limitGB}GB
+          </span>
+        </div>
+        <Progress value={percent} className="h-1.5" />
       </div>
     );
-  } else if (cloudStatus.provider === 'smb') {
-    if (!cloudStatus.authenticated || !cloudStatus.authorized) {
-      variant = 'error';
-      status = getLocalePhrase(language, Phrase.StatusTitleNotAuthorized);
+  };
 
-      description = (
-        <div className="flex flex-col gap-y-2">
-          <h2 className="text-sm font-semibold">{status}</h2>
-          <Separator className="my-1" />
-          <p className="text-xs text-popover-foreground/60">
-            {cloudStatus.error ||
-              getLocalePhrase(language, Phrase.StatusDescrInvalidPath)}
-          </p>
+  const renderTransferSummary = () => (
+    <span className="flex shrink-0 flex-col justify-center gap-y-0.5 text-xs font-semibold text-foreground-lighter">
+      {transfers.map(({ label, Icon, progress, queued }) => (
+        <span key={label} className="flex items-center gap-x-0.5">
+          <Icon size={16} />
+          <span className="tabular-nums">{progress.toFixed(0)}%</span>
+          {queued > 1 && (
+            <span className="ml-0.5 text-[0.60rem] text-foreground">
+              +{queued - 1}
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+
+  const renderTransferDetails = () => (
+    <>
+      {transfers.length > 0 && <Separator />}
+      {transfers.map(({ label, Icon, progress, queued }) => (
+        <div key={label} className="flex flex-col gap-y-1.5 text-xs">
+          <div className="flex items-center gap-x-1.5">
+            <Icon size={14} />
+            <span>{getLocalePhrase(language, label)}</span>
+            {queued > 1 && (
+              <span className="text-popover-foreground/60">+{queued - 1}</span>
+            )}
+            <span className="ml-auto tabular-nums">{progress.toFixed(0)}%</span>
+          </div>
+          <Progress value={progress} className="h-1.5" />
         </div>
-      );
-    } else {
-      variant =
-        cloudStatus.loading ||
-        cloudState.queuedDownloads > 0 ||
-        cloudState.queuedUploads > 0
-          ? 'active'
-          : 'connected';
-      status = getLocalePhrase(language, Phrase.StatusTitleConnected);
+      ))}
+    </>
+  );
 
+  const renderConnectedDetails = () => {
+    if (isSmb) {
       let fallbackStatusText = 'Inactive';
       if (cloudStatus.loading) {
         fallbackStatusText = 'Paused during scan';
@@ -152,10 +294,8 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
         fallbackStatusText = `Active (${remainingPollSec}s / ${Math.round(pollIntervalMs / 1000)}s)`;
       }
 
-      description = (
-        <div className="flex flex-col gap-y-2">
-          <h2 className="text-sm font-semibold">{status}</h2>
-          <Separator className="my-1" />
+      return (
+        <>
           <p className="text-xs text-popover-foreground/60 break-all">
             {cloudStatus.guild}
           </p>
@@ -168,98 +308,21 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
             </span>
             <span>Fallback timer: {fallbackStatusText}</span>
           </div>
-        </div>
+          {renderTransferDetails()}
+        </>
       );
     }
-  } else if (!cloudStatus.authenticated) {
-    variant = 'error';
-    status = getLocalePhrase(language, Phrase.StatusTitleNotAuthenticated);
 
-    description = (
-      <div className="flex flex-col gap-y-2">
-        <h2 className="text-sm font-semibold">{status}</h2>
-        <Separator className="my-1" />
-        <p className="text-xs text-popover-foreground/60">
-          {getLocalePhrase(language, Phrase.StatusDescrNotAuthenticated)}
-        </p>
-      </div>
-    );
-  } else if (!cloudStatus.authorized) {
-    variant = 'error';
-    status = cloudStatus.guild
-      ? getLocalePhrase(language, Phrase.StatusTitleNotAuthorized)
-      : getLocalePhrase(language, Phrase.StatusTitleNoGuild);
-
-    description = (
-      <div className="flex flex-col gap-y-2">
-        <h2 className="text-sm font-semibold">{status}</h2>
-        <Separator className="my-1" />
-        <p className="text-xs text-popover-foreground/60">
-          {status === getLocalePhrase(language, Phrase.StatusTitleNotAuthorized)
-            ? getLocalePhrase(language, Phrase.StatusDescrNotAuthorized)
-            : getLocalePhrase(language, Phrase.StatusDescrNoGuild)}
-        </p>
-      </div>
-    );
-  } else if (cloudStatus.migrated) {
-    variant = 'error';
-    status = getLocalePhrase(language, Phrase.StatusTitleMigrated);
-
-    description = (
-      <div className="flex flex-col gap-y-2">
-        <h2 className="text-sm font-semibold">{status}</h2>
-        <Separator className="my-1" />
-        <p className="text-xs text-popover-foreground/60">
-          {getLocalePhrase(language, Phrase.StatusDescrMigrated)}
-        </p>
-      </div>
-    );
-  } else {
-    variant =
-      cloudState.queuedDownloads > 0 || cloudState.queuedUploads > 0
-        ? 'active'
-        : 'connected';
-    status = getLocalePhrase(language, Phrase.StatusTitleConnected);
-
-    description = (
-      <div className="flex flex-col gap-y-2">
-        <h2 className="text-sm font-semibold">{status}</h2>
-        <Separator className="my-1" />
-        <p className="text-xs text-popover-foreground/60">
-          {getLocalePhrase(language, Phrase.StatusDescrConnected)}
-        </p>
-      </div>
-    );
-  }
-
-  const renderUploadIcon = () => {
-    if (cloudState.queuedUploads < 1) return <></>;
     return (
-      <div className="inline-flex gap-x-[2px] text-xs text-foreground-lighter">
-        <CloudUpload size={16} />
-        {cloudState.uploadProgress.toFixed(0)}%
-        <span className="text-[0.60rem] text-foreground mx-[2px]">
-          {cloudState.queuedUploads > 1 && `+${cloudState.queuedUploads - 1}`}
-        </span>
-      </div>
+      <>
+        {renderSummary()}
+        {renderUsage()}
+        {renderTransferDetails()}
+      </>
     );
   };
 
-  const renderDownloadIcon = () => {
-    if (cloudState.queuedDownloads < 1) return <></>;
-    return (
-      <div className="inline-flex gap-x-[2px] text-xs text-foreground-lighter">
-        <CloudDownload size={16} />
-        {cloudState.downloadProgress.toFixed(0)}%
-        <span className="text-[0.60rem] text-foreground mx-[2px]">
-          {cloudState.queuedDownloads > 1 &&
-            `+${cloudState.queuedDownloads - 1}`}
-        </span>
-      </div>
-    );
-  };
-
-  const renderBottomRow = () => {
+  const renderSmbIndicators = () => {
     const showWatch = isSmbConnected && Boolean(cloudStatus.watchActive);
     const showScan = Boolean(cloudStatus.loading);
     const showPoll = !showScan && isPollTimerActive;
@@ -344,7 +407,7 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
     };
 
     return (
-      <div className="flex items-center gap-2 min-w-0 pt-0.5">
+      <>
         {showWatch && (
           <span
             title="SMB file watcher active"
@@ -354,59 +417,42 @@ const CloudStatus = ({ appState, setPreviewEnabled }: StatusProps) => {
           </span>
         )}
         {renderCircleIndicator()}
-      </div>
+      </>
     );
   };
 
-  const hasTransfers =
-    cloudState.queuedDownloads > 0 || cloudState.queuedUploads > 0;
-  const hasSmbIndicators =
-    isSmbConnected && (Boolean(cloudStatus.watchActive) || isPollTimerActive);
+  const connected = title === Phrase.StatusTitleConnected;
 
   return (
-    <HoverCard
-      openDelay={300}
-      onOpenChange={(open) => setPreviewEnabled(!open)}
-    >
-      <HoverCardTrigger asChild>
-        <div className="w-full h-full flex relative rounded-md border-t border-[rgba(255,255,255,10%)] hover:cursor-pointer">
-          <StatusLight
-            wrapperClasses={`${statusLightsClasses} shrink-0`}
-            foregroundClasses={`border-none ${statusLightsClasses}`}
-            variant={variant}
-          />
-          <div
-            className={`ml-4 mr-2 font-sans flex flex-1 flex-col justify-around min-w-0 ${
-              cloudStatus.loading || hasSmbIndicators ? 'pt-1.5 pb-2' : 'py-2'
-            }`}
-          >
-            <span className="text-foreground-lighter font-bold text-xs leading-4 drop-shadow-sm opacity-60 hover:text-foreground-lighter whitespace-nowrap overflow-hidden text-ellipsis">
-              {getLocalePhrase(
-                language,
-                cloudStatus.provider === 'smb'
-                  ? Phrase.StatusTitleSmb
-                  : Phrase.StatusTitlePro,
-              )}
-            </span>
-
-            <span className="text-popover-foreground font-semibold text-sm leading-5 transition-all hover:text-popover-foreground whitespace-nowrap overflow-hidden text-ellipsis">
-              {status}
-            </span>
-
-            {renderBottomRow()}
-          </div>
-          {hasTransfers && (
-            <div className="flex flex-col shrink-0 my-[8px] mr-3 items-end justify-center text-popover-foreground font-semibold text-sm transition-all hover:text-popover-foreground gap-y-[2px]">
-              {renderDownloadIcon()}
-              {renderUploadIcon()}
-            </div>
+    <ExpandableStatusCard
+      open={open}
+      setOpen={setOpen}
+      variant={variant}
+      renderHeader={(expanded, toggle) => (
+        <StatusCardHeader
+          expanded={expanded}
+          toggle={toggle}
+          label={getLocalePhrase(
+            language,
+            isSmb ? Phrase.StatusTitleSmb : Phrase.StatusTitlePro,
           )}
-        </div>
-      </HoverCardTrigger>
-      <HoverCardContent className="w-[300px] mx-4">
-        {description}
-      </HoverCardContent>
-    </HoverCard>
+          labelExtra={renderSmbIndicators()}
+          aside={showTransfers(expanded) && renderTransferSummary()}
+        >
+          <span className="truncate">{getLocalePhrase(language, title)}</span>
+        </StatusCardHeader>
+      )}
+    >
+      {connected ? (
+        renderConnectedDetails()
+      ) : (
+        <p className="text-xs text-popover-foreground/60">
+          {isSmb && cloudStatus.enabled && cloudStatus.error
+            ? cloudStatus.error
+            : getLocalePhrase(language, description)}
+        </p>
+      )}
+    </ExpandableStatusCard>
   );
 };
 
