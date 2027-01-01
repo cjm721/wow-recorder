@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.19] - 2027-01-01
+### Changed
+- Merged upstream Warcraft Recorder tag `7.17.0` (`baseVersion: 7.17.0`).
+- Ported SMB status, file watcher, scan progress, and fallback timer indicators into the new expandable `CloudStatus` card.
+- Preserved fork sidebar filters (`Local+`, `Relevant Characters`, `Days Old`), clickable update-check footer, and `Owned By` column alongside the `7.17.0` UI redesign.
+- Updated `OwnedByHeader` to use `HeaderLabel` and assigned an explicit column width for `table-fixed` layout.
+
 ## [1.0.18] - 2026-12-23
 ### Changed
 - Upgraded `SmbLiveUploader` and `SmbRemoteClient`'s `copyFileChunked` to use pipelined concurrent writes (`2 MB` chunks, up to `12` in-flight / `24 MB` window), non-blocking live `.m3u8`/`.json` manifest refreshes, and dispatch-rate pacing so remote high-latency (e.g. 200 ms ping) SMB uploads saturate available bandwidth.
