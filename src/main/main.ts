@@ -127,6 +127,9 @@ if (!hardwareAccelerationAtStartup) {
   app.disableHardwareAcceleration();
 }
 
+// Required so Chromium exposes HTMLMediaElement.audioTracks on multi-track MP4 playback.
+app.commandLine.appendSwitch('enable-experimental-web-platform-features');
+
 ipcMain.handle('getHardwareAcceleration', () => {
   return hardwareAccelerationAtStartup;
 });

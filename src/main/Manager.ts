@@ -60,7 +60,7 @@ import {
 } from '../utils/testButtonUtils';
 import VideoProcessQueue from './VideoProcessQueue';
 import RemoteStorageManager from 'storage/RemoteStorageManager';
-import { getAudioPeaks } from './audioPeaks';
+import { getAudioPeaks, probeAudioTrackCount } from './audioPeaks';
 import LogHandler from 'parsing/LogHandler';
 import { PTTKeyPressEvent } from 'types/KeyTypesUIOHook';
 import { send } from './main';
@@ -966,8 +966,14 @@ export default class Manager {
     );
 
     // The kill video creator draws the waveform of each viewpoint's audio.
-    ipcMain.handle('getAudioPeaks', (_event, videoPath: string) =>
-      getAudioPeaks(videoPath),
+    ipcMain.handle(
+      'getAudioPeaks',
+      (_event, videoPath: string, trackIndex?: number) =>
+        getAudioPeaks(videoPath, trackIndex),
+    );
+
+    ipcMain.handle('getAudioTrackCount', (_event, videoPath: string) =>
+      probeAudioTrackCount(videoPath),
     );
 
     // Listens for a manual recording being started via the button. The

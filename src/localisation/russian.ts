@@ -691,6 +691,15 @@ const RUSSIAN: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: 'Расширенный журнал боя выключен.',
   [Phrase.StatusDescriptionConfiguredGameModes]: 'Warcraft Recorder настроен на запись следующих игровых режимов.',
   [Phrase.CloudConnectionSummary]: 'Подключено к {guild} как {user} с правами {permissions}.',
+  [Phrase.CloudUploadDisableInCombatLabel]: 'Отключить загрузку в бою',
+  [Phrase.CloudUploadDisableInCombatDescription]: 'Приостанавливает запланированные и активные загрузки во время записи/боя, чтобы не нагружать сеть и диск. Загрузки возобновляются после окончания записи.',
+  [Phrase.AudioTrackLabelsLabel]: 'Названия дорожек',
+  [Phrase.AudioTrackLabelsDescription]: 'Необязательные названия для аудиодорожек 1–6 (сохраняются в метаданных видео и отображаются в плеере).',
+  [Phrase.AudioTrackLabelPlaceholder]: 'Дорожка {number}',
+  [Phrase.AudioTracksButtonTooltip]: 'Аудиодорожки',
+  [Phrase.AudioTracksPopoverTitle]: 'Аудиодорожки',
+  [Phrase.AudioTracksNoneAvailable]: 'Доступна только одна аудиодорожка',
+  [Phrase.AudioTracksLiveSingleNote]: 'При прямой трансляции одновременно воспроизводится только одна дорожка.',
 };
 
 export default RUSSIAN;

@@ -692,6 +692,15 @@ const CHINESE_SIMPLIFIED: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: '高级战斗日志未启用。',
   [Phrase.StatusDescriptionConfiguredGameModes]: 'Warcraft Recorder 已配置为录制以下游戏模式。',
   [Phrase.CloudConnectionSummary]: '已以 {user} 的身份连接到 {guild}，权限：{permissions}。',
+  [Phrase.CloudUploadDisableInCombatLabel]: '战斗中禁用上传',
+  [Phrase.CloudUploadDisableInCombatDescription]: '在录制/战斗期间暂停排队和正在进行的上传，以避免影响网络带宽和磁盘 I/O。录制结束后恢复上传。',
+  [Phrase.AudioTrackLabelsLabel]: '音轨名称',
+  [Phrase.AudioTrackLabelsDescription]: '音频音轨 1–6 的可选自定义名称（保存在视频元数据中并在播放器中显示）。',
+  [Phrase.AudioTrackLabelPlaceholder]: '音轨 {number}',
+  [Phrase.AudioTracksButtonTooltip]: '音频音轨',
+  [Phrase.AudioTracksPopoverTitle]: '音频音轨',
+  [Phrase.AudioTracksNoneAvailable]: '仅有一个可用音频音轨',
+  [Phrase.AudioTracksLiveSingleNote]: '实时播放一次仅支持一个活动音轨。',
 };
 
 export default CHINESE_SIMPLIFIED;

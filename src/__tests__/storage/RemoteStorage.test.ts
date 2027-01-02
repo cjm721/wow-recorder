@@ -653,6 +653,83 @@ describe('SmbRemoteClient', () => {
 
     client.dispose();
   });
+
+  test('pauses uploads and disables live upload while recording is active when cloudUploadDisableInCombat is enabled', async () => {
+    const shareDir = await makeTempDir('wcr-smb-pause-');
+    mockUserDataDir = await makeTempDir('wcr-userdata-pause-');
+
+    mockCloudConfig = {
+      cloudProvider: 'smb',
+      cloudStorage: true,
+      cloudUpload: true,
+      cloudAccountName: '',
+      cloudAccountPassword: '',
+      cloudGuildName: '',
+      smbRemotePath: shareDir,
+      remotePollIntervalSec: 0,
+      remoteCombatRateLimitMbps: 5,
+      smbLiveUpload: true,
+      cloudUploadDisableInCombat: true,
+      remoteCacheEnabled: false,
+      remoteCachePath: '',
+      remoteCacheMaxStorage: 10,
+      remoteClientId: 'client06',
+    };
+
+    const client = SmbRemoteClient.getInstance();
+    await client.configure();
+    expect(client.isLiveUploadEnabled()).toBe(false);
+
+    const uploadRates: number[] = [];
+    const downloadRates: number[] = [];
+    const priv = client as unknown as {
+      createTransferThrottleControl: (isUpload?: boolean) => {
+        initialMaxBytesPerSec?: number;
+        register?: (fn: (bps: number) => void) => () => void;
+      };
+    };
+
+    const uploadCtrl = priv.createTransferThrottleControl(true);
+    const downloadCtrl = priv.createTransferThrottleControl(false);
+    const unregUpload = uploadCtrl.register?.((bps) => uploadRates.push(bps));
+    const unregDownload = downloadCtrl.register?.((bps) =>
+      downloadRates.push(bps),
+    );
+
+    client.setRecordingActive(true);
+    expect(uploadRates[uploadRates.length - 1]).toBe(-1);
+    expect(downloadRates[downloadRates.length - 1]).toBe(5 * 1024 * 1024);
+
+    // A paused chunked upload does not complete until recording ends.
+    const workDir = await makeTempDir('wcr-pause-copy-');
+    const srcFile = path.join(workDir, 'small.bin');
+    const dstFile = path.join(workDir, 'small-dst.bin');
+    await fs.promises.writeFile(srcFile, Buffer.alloc(1024 * 1024, 0x2a));
+
+    let finished = false;
+    const copyPromise = copyFileWithProgress(
+      srcFile,
+      dstFile,
+      -1,
+      undefined,
+      priv.createTransferThrottleControl(true),
+    ).then(() => {
+      finished = true;
+    });
+
+    await new Promise((r) => setTimeout(r, 150));
+    expect(finished).toBe(false);
+
+    client.setRecordingActive(false);
+    expect(uploadRates[uploadRates.length - 1]).toBe(0);
+    await copyPromise;
+    expect(finished).toBe(true);
+    expect((await fs.promises.stat(dstFile)).size).toBe(1024 * 1024);
+
+    unregUpload?.();
+    unregDownload?.();
+    client.dispose();
+  });
 });
 
 describe('parseVodRequestPath', () => {

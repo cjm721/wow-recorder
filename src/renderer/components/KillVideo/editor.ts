@@ -11,6 +11,7 @@ import {
   killVideoSegmentFade,
   obsResolutions,
 } from 'main/constants';
+import { getAudioTrackCount } from 'main/killVideoGraph';
 
 /**
  * The model behind the kill video creator, and the pure functions that edit
@@ -226,6 +227,60 @@ export const getAudioSource = (
 ): RendererVideo => {
   const idx = getSingleAudioIndex(state);
   return idx === -1 ? seg.video : state.segments[idx].video;
+};
+
+export const resolveVideoAudioTrackCount = (
+  video: RendererVideo,
+  probedTrackCounts?: Record<string, number>,
+): number => {
+  if (
+    typeof video.audioTrackCount === 'number' &&
+    Number.isInteger(video.audioTrackCount) &&
+    video.audioTrackCount >= 0
+  ) {
+    return video.audioTrackCount;
+  }
+
+  const probed = probedTrackCounts?.[video.videoSource];
+  if (typeof probed === 'number' && Number.isInteger(probed) && probed >= 0) {
+    return probed;
+  }
+
+  return getAudioTrackCount(video);
+};
+
+export const getSegmentAudioTrack = (
+  seg: KillVideoSegment,
+  probedTrackCounts?: Record<string, number>,
+): number => {
+  const count = resolveVideoAudioTrackCount(seg.video, probedTrackCounts);
+  const idx = seg.audioTrack ?? 0;
+  return Number.isInteger(idx) && idx >= 0 && idx < count ? idx : 0;
+};
+
+export const setSegmentAudioTrack = (
+  segments: KillVideoSegment[],
+  id: string,
+  trackIndex: number,
+  probedTrackCounts?: Record<string, number>,
+) =>
+  segments.map((seg) => {
+    if (seg.id !== id) return seg;
+    const count = resolveVideoAudioTrackCount(seg.video, probedTrackCounts);
+    const clamped =
+      Number.isInteger(trackIndex) && trackIndex >= 0 && trackIndex < count
+        ? trackIndex
+        : 0;
+    return { ...seg, audioTrack: clamped };
+  });
+
+export const getSegmentAudioTrackLabel = (
+  seg: KillVideoSegment,
+  trackIndex: number,
+  fallbackTemplate: string,
+): string => {
+  const custom = seg.video.audioTrackLabels?.[trackIndex]?.trim();
+  return custom || fallbackTemplate.replace('{number}', String(trackIndex + 1));
 };
 
 export const getGameGain = (state: EditorState) =>

@@ -13,7 +13,7 @@ import {
 } from '../Select/Select';
 import { Tooltip } from '../Tooltip/Tooltip';
 import { cn } from '../utils';
-import { Gauge, Headphones, Monitor } from 'lucide-react';
+import { AudioLines, Gauge, Headphones, Monitor } from 'lucide-react';
 import { obsResolutions } from 'main/constants';
 import { toast } from '../Toast/useToast';
 import {
@@ -22,6 +22,8 @@ import {
   EditorState,
   getClipLength,
   getInitialState,
+  getSegmentAudioTrack,
+  getSegmentAudioTrackLabel,
   getSegmentPlayers,
   getSingleAudioIndex,
   isSingleAudio,
@@ -29,7 +31,9 @@ import {
   placeNewClip,
   removeSegment,
   Resolution,
+  resolveVideoAudioTrackCount,
   Selection,
+  setSegmentAudioTrack,
   toKillVideoAudio,
 } from './editor';
 import { useHistory } from './useHistory';
@@ -130,8 +134,47 @@ const KillVideoEditor = (props: IProps) => {
   const { state, apply, undo, redo } = history;
   const [selection, setSelection] = useState<Selection>(null);
   const [fileDragOver, setFileDragOver] = useState(false);
+  const [probedTrackCounts, setProbedTrackCounts] = useState<
+    Record<string, number>
+  >({});
   const player = usePreviewPlayer(state);
   const timeAtPointRef = useRef<TimeAtPoint | null>(null);
+
+  useEffect(() => {
+    const missing = Array.from(
+      new Set(
+        sources
+          .filter((rv) => typeof rv.audioTrackCount !== 'number')
+          .map((rv) => rv.videoSource),
+      ),
+    );
+    if (missing.length === 0) return undefined;
+
+    let cancelled = false;
+    Promise.all(
+      missing.map(
+        async (src) =>
+          [src, await ipc.getAudioTrackCount(src).catch(() => null)] as const,
+      ),
+    ).then((entries) => {
+      if (cancelled) return;
+      setProbedTrackCounts((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        entries.forEach(([src, count]) => {
+          if (typeof count === 'number' && next[src] !== count) {
+            next[src] = count;
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sources]);
 
   // Object URLs of dropped music, for the preview. Released when the editor
   // closes, not when a clip is removed, as undo can bring it back.
@@ -150,12 +193,28 @@ const KillVideoEditor = (props: IProps) => {
 
   const createKillVideo = () => {
     const { width, height } = obsResolutions[state.resolution];
+    const resolvedSegments = state.segments.map((seg) => {
+      if (typeof seg.video.audioTrackCount === 'number') {
+        return seg;
+      }
+      const probed = probedTrackCounts[seg.video.videoSource];
+      if (typeof probed !== 'number') {
+        return seg;
+      }
+      return {
+        ...seg,
+        video: {
+          ...seg.video,
+          audioTrackCount: probed,
+        },
+      };
+    });
 
     ipc.createKillVideo(
       width,
       height,
       parseInt(state.fps, 10),
-      state.segments,
+      resolvedSegments,
       toKillVideoAudio(state),
     );
   };
@@ -437,6 +496,55 @@ const KillVideoEditor = (props: IProps) => {
           }
         />
       )}
+      {(() => {
+        const singleIdx = getSingleAudioIndex(state);
+        const targetSeg =
+          singleIdx !== -1
+            ? state.segments[singleIdx]
+            : selection?.kind === 'segment'
+              ? state.segments.find((s) => s.id === selection.id)
+              : undefined;
+
+        if (!targetSeg) return null;
+        const count = resolveVideoAudioTrackCount(
+          targetSeg.video,
+          probedTrackCounts,
+        );
+        if (count <= 1) return null;
+
+        const placeholder = getLocalePhrase(
+          language,
+          Phrase.AudioTrackLabelPlaceholder,
+        );
+        const trackOptions = Array.from({ length: count }, (_, idx) => ({
+          value: String(idx),
+          label: `${idx + 1}: ${getSegmentAudioTrackLabel(
+            targetSeg,
+            idx,
+            placeholder,
+          )}`,
+        }));
+
+        return (
+          <ToolbarSelect
+            tooltip={getLocalePhrase(language, Phrase.AudioTracksButtonTooltip)}
+            icon={<AudioLines size={16} />}
+            value={String(getSegmentAudioTrack(targetSeg, probedTrackCounts))}
+            options={trackOptions}
+            onChange={(value) =>
+              apply((s) => ({
+                ...s,
+                segments: setSegmentAudioTrack(
+                  s.segments,
+                  targetSeg.id,
+                  Number(value),
+                  probedTrackCounts,
+                ),
+              }))
+            }
+          />
+        );
+      })()}
     </>
   );
 
@@ -467,6 +575,7 @@ const KillVideoEditor = (props: IProps) => {
         setSelection={setSelection}
         fileDragOver={fileDragOver}
         timeAtPointRef={timeAtPointRef}
+        probedTrackCounts={probedTrackCounts}
         settings={settings}
         language={language}
       />

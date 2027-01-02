@@ -299,6 +299,29 @@ describe('Fmp4HlsIndexer and vod HLS rewriting', () => {
     // Already-filtered init segment should pass through untouched (keepTrackIds === null).
     expect(filterFmp4InitSegment(filteredInit).keepTrackIds).toBeNull();
 
+    // Selecting an alternate audio track keeps a distinct audio track ID and
+    // preserves the track query param when rewriting manifests.
+    const rewrittenTrack3 = rewriteHlsManifestForVod(
+      manifest!,
+      path.join(dir, 'MultiTrack.m3u8'),
+      3,
+    );
+    expect(rewrittenTrack3).toContain('&hls=1&track=3');
+
+    const { keepTrackIds: thirdAudioKeepIds } = filterFmp4InitSegment(
+      initSlice,
+      2,
+    );
+    expect(thirdAudioKeepIds).not.toBeNull();
+    expect(thirdAudioKeepIds!.size).toBe(2);
+    expect(thirdAudioKeepIds).not.toEqual(keepTrackIds);
+
+    const { keepTrackIds: outOfBoundsFallback } = filterFmp4InitSegment(
+      initSlice,
+      99,
+    );
+    expect(outOfBoundsFallback).toEqual(keepTrackIds);
+
     // Verify moov contains only 2 trak boxes after filtering.
     let moovStart = -1;
     let moovEnd = -1;

@@ -97,6 +97,7 @@ export const getSettings = (): ConfigurationSchema => {
     cloudUploadClassic: getConfigValue<boolean>('cloudUploadClassic'),
     cloudUploadRateLimit: getConfigValue<boolean>('cloudUploadRateLimit'),
     cloudUploadRateLimitMbps: getConfigValue<number>('cloudUploadRateLimitMbps'),
+    cloudUploadDisableInCombat: getConfigValue<boolean>('cloudUploadDisableInCombat'),
     cloudAccountName: getConfigValue<string>('cloudAccountName'),
     cloudAccountPassword: getConfigValue<string>('cloudAccountPassword'),
     cloudGuildName: getConfigValue<string>('cloudGuildName'),
@@ -145,6 +146,7 @@ export const getSettings = (): ConfigurationSchema => {
     showAllGamesLogPathSettings: getConfigValue<boolean>('showAllGamesLogPathSettings'),
     cloudUploadForever: getConfigValue<boolean>('cloudUploadForever'),
     latestSeasonName: getConfigValue<string>('latestSeasonName'),
+    audioTrackLabels: getConfigValue<string[]>('audioTrackLabels'),
     /* eslint-enable prettier/prettier */
   };
 

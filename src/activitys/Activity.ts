@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import ConfigService from 'config/ConfigService';
+import { getConfiguredAudioTrackLabels } from '../utils/configUtils';
 import { PlayerDeathType, Flavour, Metadata } from '../main/types';
 import Combatant from '../main/Combatant';
 import { VideoCategory } from '../types/VideoCategory';
@@ -159,6 +160,10 @@ export default abstract class Activity {
     try {
       const metadata = this.getMetadata();
       metadata.live = true;
+      const audioTrackLabels = getConfiguredAudioTrackLabels(this.cfg);
+      if (audioTrackLabels) {
+        metadata.audioTrackLabels = audioTrackLabels;
+      }
       return metadata;
     } finally {
       this._endDate = prevEndDate;

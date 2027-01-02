@@ -691,6 +691,15 @@ const FRENCH: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: 'Journal de combat avancé désactivé.',
   [Phrase.StatusDescriptionConfiguredGameModes]: 'Warcraft Recorder est configuré pour enregistrer les modes de jeu suivants.',
   [Phrase.CloudConnectionSummary]: 'Connecté à {guild} en tant que {user} avec les permissions {permissions}.',
+  [Phrase.CloudUploadDisableInCombatLabel]: "Désactiver l'envoi en combat",
+  [Phrase.CloudUploadDisableInCombatDescription]: "Met en pause les envois en file d'attente et en cours pendant l'enregistrement ou le combat afin de ne pas affecter le réseau et le disque. Les envois reprennent à la fin de l'enregistrement.",
+  [Phrase.AudioTrackLabelsLabel]: 'Noms des pistes',
+  [Phrase.AudioTrackLabelsDescription]: 'Noms personnalisés facultatifs pour les pistes audio 1 à 6 (enregistrés dans les métadonnées vidéo et affichés dans le lecteur).',
+  [Phrase.AudioTrackLabelPlaceholder]: 'Piste {number}',
+  [Phrase.AudioTracksButtonTooltip]: 'Pistes audio',
+  [Phrase.AudioTracksPopoverTitle]: 'Pistes audio',
+  [Phrase.AudioTracksNoneAvailable]: 'Une seule piste audio disponible',
+  [Phrase.AudioTracksLiveSingleNote]: 'La lecture en direct prend en charge une seule piste active à la fois.',
 };
 
 export default FRENCH;

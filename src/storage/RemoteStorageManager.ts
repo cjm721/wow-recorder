@@ -61,6 +61,7 @@ export default class RemoteStorageManager {
   public setRecordingActive(active: boolean): void {
     this.recordingActive = active;
     this.activeClient.setRecordingActive?.(active);
+    VideoProcessQueue.getInstance().setRecordingActive(active);
   }
 
   public isLiveUploadEnabled(): boolean {
@@ -129,6 +130,7 @@ export default class RemoteStorageManager {
 
         await this.activeClient.configure();
         this.activeClient.setRecordingActive?.(this.recordingActive);
+        VideoProcessQueue.getInstance().notifyUploadConfigChanged();
       });
 
     return this.reconfigureQueue;

@@ -230,6 +230,8 @@ type Metadata = {
   encoder?: ESupportedEncoders; // encoder used to record
   size?: number; // size of video in bytes
   live?: boolean; // true while recording/upload is still in progress
+  audioTrackLabels?: string[];
+  audioTrackCount?: number;
 };
 
 /**
@@ -517,6 +519,7 @@ type CloudConfig = {
   remotePollIntervalSec: number;
   remoteCombatRateLimitMbps: number;
   smbLiveUpload: boolean;
+  cloudUploadDisableInCombat: boolean;
   remoteCacheEnabled: boolean;
   remoteCachePath: string;
   remoteCacheMaxStorage: number;
@@ -641,6 +644,7 @@ type KillVideoSegment = {
   video: RendererVideo;
   start: number;
   stop: number;
+  audioTrack?: number; // 0-based audio stream index (default 0).
 };
 
 type CreateMultiPartUploadResponseBody = {

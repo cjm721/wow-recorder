@@ -692,6 +692,15 @@ const ENGLISH: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: 'Advanced Combat Logging is not enabled.',
   [Phrase.StatusDescriptionConfiguredGameModes]: 'Warcraft Recorder is configured to record the following game modes.',
   [Phrase.CloudConnectionSummary]: 'Connected to {guild} as {user} with permissions {permissions}.',
+  [Phrase.CloudUploadDisableInCombatLabel]: 'Disable Upload in Combat',
+  [Phrase.CloudUploadDisableInCombatDescription]: 'Pause queued and active uploads while recording/in combat so network bandwidth and disk I/O are unaffected. Uploads resume once recording ends.',
+  [Phrase.AudioTrackLabelsLabel]: 'Track Labels',
+  [Phrase.AudioTrackLabelsDescription]: 'Optional custom names for audio tracks 1–6 (saved in video metadata and shown in the player).',
+  [Phrase.AudioTrackLabelPlaceholder]: 'Track {number}',
+  [Phrase.AudioTracksButtonTooltip]: 'Audio tracks',
+  [Phrase.AudioTracksPopoverTitle]: 'Audio Tracks',
+  [Phrase.AudioTracksNoneAvailable]: 'Only one audio track available',
+  [Phrase.AudioTracksLiveSingleNote]: 'Live playback supports one active track at a time.',
 };
 
 export default ENGLISH;

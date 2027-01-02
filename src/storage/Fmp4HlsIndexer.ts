@@ -648,6 +648,7 @@ const rewriteMvexBox = (
  */
 export const filterFmp4InitSegment = (
   buf: Buffer,
+  preferredAudioTrackIndex = 0,
 ): { buffer: Buffer; keepTrackIds: Set<number> | null } => {
   const topBoxes = findChildBoxes(buf, 0, buf.length);
   const moov = topBoxes.find((b) => b.type === 'moov');
@@ -686,7 +687,11 @@ export const filterFmp4InitSegment = (
     keepTrackIds.add(primaryVideo.trackId);
   }
   if (audioTraks.length > 0) {
-    const primaryAudio = audioTraks.find((t) => t.enabled) ?? audioTraks[0];
+    const primaryAudio =
+      preferredAudioTrackIndex >= 0 &&
+      preferredAudioTrackIndex < audioTraks.length
+        ? audioTraks[preferredAudioTrackIndex]
+        : (audioTraks.find((t) => t.enabled) ?? audioTraks[0]);
     keepTrackIds.add(primaryAudio.trackId);
   }
 

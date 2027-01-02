@@ -1,7 +1,7 @@
 import { spawn } from 'child_process';
 import { promises as fspromise } from 'fs';
 import path from 'path';
-import { ffmpegPathAbs } from './VideoProcessQueue';
+import { ffmpegPathAbs, ffprobePathAbs } from './VideoProcessQueue';
 import { killVideoPeaksPerSecond } from './constants';
 
 // Each waveform is its own ffmpeg process. They only decode the audio, so
@@ -41,6 +41,7 @@ const release = () => {
  */
 export const getAudioPeaks = async (
   videoPath: string,
+  trackIndex = 0,
 ): Promise<number[] | null> => {
   if (path.extname(videoPath).toLowerCase() !== '.mp4') {
     console.warn('[AudioPeaks] Not an MP4', videoPath);
@@ -59,7 +60,7 @@ export const getAudioPeaks = async (
   const started = Date.now();
 
   try {
-    const peaks = await decodePeaks(videoPath);
+    const peaks = await decodePeaks(videoPath, trackIndex);
 
     if (peaks) {
       console.info(
@@ -75,16 +76,21 @@ export const getAudioPeaks = async (
   }
 };
 
-const decodePeaks = (videoPath: string): Promise<number[] | null> => {
+const decodePeaks = (
+  videoPath: string,
+  trackIndex = 0,
+): Promise<number[] | null> => {
   // Mono at a low sample rate is plenty for a waveform, and keeps the
   // amount of data piped back to us small.
   const sampleRate = 8000;
   const samplesPerPeak = sampleRate / killVideoPeaksPerSecond;
+  const safeTrack =
+    Number.isInteger(trackIndex) && trackIndex >= 0 ? trackIndex : 0;
 
   const args = [
     ['-v', 'error'],
     ['-i', videoPath],
-    ['-map', '0:a:0'],
+    ['-map', `0:a:${safeTrack}`],
     ['-ac', '1'],
     ['-ar', `${sampleRate}`],
     ['-f', 's16le'],
@@ -149,4 +155,92 @@ const decodePeaks = (videoPath: string): Promise<number[] | null> => {
       resolve(peaks);
     });
   });
+};
+
+const audioTrackCountCache = new Map<string, Promise<number | null>>();
+
+/**
+ * Probe the actual number of audio streams in a local or remote video file via
+ * ffprobe. Results are cached on success so repeated lookups avoid respawning.
+ */
+export const probeAudioTrackCount = async (
+  videoPath: string,
+): Promise<number | null> => {
+  if (!videoPath) {
+    return null;
+  }
+
+  const existing = audioTrackCountCache.get(videoPath);
+  if (existing) {
+    return existing;
+  }
+
+  const task = (async () => {
+    const isHttp = /^https?:\/\//i.test(videoPath);
+    if (!isHttp) {
+      try {
+        await fspromise.access(videoPath);
+      } catch {
+        console.warn('[AudioPeaks] Cannot access file for probe', videoPath);
+        return null;
+      }
+    }
+
+    await acquire();
+    try {
+      return await new Promise<number | null>((resolve) => {
+        const args = [
+          '-v',
+          'error',
+          '-select_streams',
+          'a',
+          '-show_entries',
+          'stream=index',
+          '-of',
+          'csv=p=0',
+          videoPath,
+        ];
+        const proc = spawn(ffprobePathAbs, args, { windowsHide: true });
+        let stdout = '';
+        let stderr = '';
+
+        proc.stdout.on('data', (chunk: Buffer) => {
+          stdout += chunk.toString();
+        });
+        proc.stderr.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString();
+        });
+        proc.on('error', (err) => {
+          console.error('[AudioPeaks] Failed to run ffprobe', String(err));
+          resolve(null);
+        });
+        proc.on('close', (code) => {
+          if (code !== 0) {
+            console.error(
+              '[AudioPeaks] ffprobe failed',
+              videoPath,
+              code,
+              stderr,
+            );
+            resolve(null);
+            return;
+          }
+          const streams = stdout
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean);
+          resolve(streams.length);
+        });
+      });
+    } finally {
+      release();
+    }
+  })();
+
+  audioTrackCountCache.set(videoPath, task);
+  const result = await task;
+  if (result === null) {
+    audioTrackCountCache.delete(videoPath);
+  }
+  return result;
 };

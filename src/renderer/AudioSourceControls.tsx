@@ -153,6 +153,35 @@ const AudioSourceControls = (props: IProps) => {
     });
   }, [config.audioSources, config.obsAudioSuppression, config.obsForceMono]);
 
+  const pendingTrackLabelsSave = useRef<string[] | null>(null);
+
+  useEffect(() => {
+    if (initialRender.current) return undefined;
+    pendingTrackLabelsSave.current = config.audioTrackLabels;
+
+    const timer = setTimeout(() => {
+      if (pendingTrackLabelsSave.current) {
+        setConfigValues({
+          audioTrackLabels: pendingTrackLabelsSave.current,
+        });
+        pendingTrackLabelsSave.current = null;
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [config.audioTrackLabels]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingTrackLabelsSave.current) {
+        setConfigValues({
+          audioTrackLabels: pendingTrackLabelsSave.current,
+        });
+        pendingTrackLabelsSave.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (initialRender.current) return;
 
@@ -602,15 +631,33 @@ const AudioSourceControls = (props: IProps) => {
         <span className="mr-1 flex h-full cursor-default items-center border-r border-popover-border px-3 text-xs text-foreground-lighter">
           {getLocalePhrase(language, Phrase.AudioTracksLabel)}
         </span>
-        {obsAudioTracks.map((track, index) => (
-          <ToggleGroupItem
-            key={track}
-            value={String(track)}
-            className="h-7 w-7 flex-none px-0 tabular-nums"
-          >
-            {index + 1}
-          </ToggleGroupItem>
-        ))}
+        {obsAudioTracks.map((track, index) => {
+          const customLabel = config.audioTrackLabels?.[index]?.trim();
+          const item = (
+            <ToggleGroupItem
+              key={track}
+              value={String(track)}
+              className="h-7 w-7 flex-none px-0 tabular-nums"
+            >
+              {index + 1}
+            </ToggleGroupItem>
+          );
+
+          if (!customLabel) {
+            return item;
+          }
+
+          return (
+            <Tooltip
+              key={track}
+              content={customLabel}
+              side="top"
+              interactiveTrigger
+            >
+              {item}
+            </Tooltip>
+          );
+        })}
       </ToggleGroup>
     );
   };
@@ -814,9 +861,82 @@ const AudioSourceControls = (props: IProps) => {
     );
   };
 
+  const setTrackLabel = (index: number, value: string) => {
+    setConfig((prevState) => {
+      const nextLabels = Array.from({ length: 6 }, (_, i) =>
+        typeof prevState.audioTrackLabels?.[i] === 'string'
+          ? prevState.audioTrackLabels[i]
+          : '',
+      );
+      nextLabels[index] = value;
+      return {
+        ...prevState,
+        audioTrackLabels: nextLabels,
+      };
+    });
+  };
+
+  const getTrackLabelsSection = () => {
+    const assignedMask = config.audioSources.reduce(
+      (mask, src) =>
+        src.device ? mask | (src.tracks ?? defaultAudioTrack) : mask,
+      0,
+    );
+
+    const assignedTracks = obsAudioTracks
+      .map((track, index) => ({ track, index }))
+      .filter(({ track }) => Boolean(assignedMask & track));
+
+    if (assignedTracks.length === 0) {
+      return null;
+    }
+
+    return (
+      <div className="flex flex-col gap-y-2 w-full">
+        <Label className="flex items-center">
+          {getLocalePhrase(language, Phrase.AudioTrackLabelsLabel)}
+          <Tooltip
+            content={getLocalePhrase(
+              language,
+              configSchema.audioTrackLabels.description,
+            )}
+            side="right"
+          >
+            <Info size={20} className="inline-flex ml-2" />
+          </Tooltip>
+        </Label>
+        <div className="flex flex-wrap gap-2">
+          {assignedTracks.map(({ track, index }) => {
+            const placeholder = getLocalePhrase(
+              language,
+              Phrase.AudioTrackLabelPlaceholder,
+            ).replace('{number}', String(index + 1));
+            const value = config.audioTrackLabels?.[index] ?? '';
+
+            return (
+              <div key={track} className="flex flex-col gap-1 w-[124px]">
+                <span className="text-[11px] text-foreground-lighter tabular-nums">
+                  {placeholder}
+                </span>
+                <Input
+                  value={value}
+                  placeholder={placeholder}
+                  maxLength={32}
+                  className="h-8 text-xs"
+                  onChange={(e) => setTrackLabel(index, e.target.value)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   const getSettingsSection = () => {
     return (
       <div className="flex gap-y-8 flex-col m-4">
+        {getTrackLabelsSection()}
         <div className="flex items-center content-start w-full gap-10 flex-wrap">
           {getAudioSuppressionSwitch()}
           {getMonoSwitch()}

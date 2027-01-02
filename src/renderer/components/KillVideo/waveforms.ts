@@ -22,14 +22,20 @@ export type VideoWaveform =
  * The waveform of a viewpoint's first audio track. Cloud videos don't get
  * one: making it would mean downloading the whole video.
  */
-export const useVideoWaveform = (video: RendererVideo): VideoWaveform => {
+export const useVideoWaveform = (
+  video: RendererVideo,
+  trackIndex = 0,
+): VideoWaveform => {
   const src = video.videoSource;
   const cloud = video.cloud;
+  const safeTrack =
+    Number.isInteger(trackIndex) && trackIndex >= 0 ? trackIndex : 0;
+  const cacheKey = `${src}:${safeTrack}`;
 
-  // Which source the peaks are for, so a change of source shows loading
-  // rather than the old waveform.
+  // Which source+track the peaks are for, so a change shows loading rather
+  // than the old waveform.
   const [loaded, setLoaded] = useState<{
-    src: string;
+    key: string;
     peaks: number[] | null;
   } | null>(null);
 
@@ -37,24 +43,24 @@ export const useVideoWaveform = (video: RendererVideo): VideoWaveform => {
     if (cloud) return undefined;
     let current = true;
 
-    if (!videoPeaks.has(src)) {
+    if (!videoPeaks.has(cacheKey)) {
       videoPeaks.set(
-        src,
-        ipc.getAudioPeaks(src).catch(() => null),
+        cacheKey,
+        ipc.getAudioPeaks(src, safeTrack).catch(() => null),
       );
     }
 
-    videoPeaks.get(src)?.then((peaks) => {
-      if (current) setLoaded({ src, peaks });
+    videoPeaks.get(cacheKey)?.then((peaks) => {
+      if (current) setLoaded({ key: cacheKey, peaks });
     });
 
     return () => {
       current = false;
     };
-  }, [src, cloud]);
+  }, [src, cloud, safeTrack, cacheKey]);
 
   if (cloud) return { status: 'cloud' };
-  if (!loaded || loaded.src !== src) return { status: 'loading' };
+  if (!loaded || loaded.key !== cacheKey) return { status: 'loading' };
   if (loaded.peaks === null) return { status: 'error' };
   return { status: 'ready', peaks: loaded.peaks };
 };

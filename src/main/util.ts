@@ -771,6 +771,12 @@ const buildKillVideoMetadata = (
 
   if (singlePov) {
     final.tag = final.tag.trim();
+    const usesDefaultTrackOnly = segments.every(
+      (seg) => (seg.audioTrack ?? 0) === 0,
+    );
+    if (!usesDefaultTrackOnly) {
+      delete final.audioTrackLabels;
+    }
 
     // It's still that player's viewpoint, so keep them as the player, and
     // link back to the source video as for any other clip.
@@ -778,6 +784,8 @@ const buildKillVideoMetadata = (
     final.parentVideoOffset = 0;
     return final;
   }
+
+  delete final.audioTrackLabels;
 
   final.player = {
     _GUID: 'WCR MultiPov GUID',
@@ -1172,7 +1180,7 @@ const readByteRangeSlice = async (
 };
 
 const cacheFmp4TrackFilter = (
-  filePath: string,
+  cacheKey: string,
   keepTrackIds: Set<number> | null,
 ): void => {
   if (fmp4TrackFilterCache.size >= MAX_FMP4_FILTER_CACHE_ENTRIES) {
@@ -1181,20 +1189,25 @@ const cacheFmp4TrackFilter = (
       fmp4TrackFilterCache.delete(oldestKey);
     }
   }
-  fmp4TrackFilterCache.set(filePath, keepTrackIds);
+  fmp4TrackFilterCache.set(cacheKey, keepTrackIds);
 };
 
 const resolveFmp4TrackFilter = async (
   filePath: string,
   fileSize: number,
+  preferredAudioTrackIndex = 0,
 ): Promise<Set<number> | null> => {
-  if (fmp4TrackFilterCache.has(filePath)) {
-    return fmp4TrackFilterCache.get(filePath) ?? null;
+  const cacheKey = `${filePath}:${preferredAudioTrackIndex}`;
+  if (fmp4TrackFilterCache.has(cacheKey)) {
+    return fmp4TrackFilterCache.get(cacheKey) ?? null;
   }
   const scanSize = Math.min(fileSize, FMP4_INIT_SCAN_BYTES);
   const headerSlice = await readByteRangeSlice(filePath, 0, scanSize);
-  const { keepTrackIds } = filterFmp4InitSegment(headerSlice);
-  cacheFmp4TrackFilter(filePath, keepTrackIds);
+  const { keepTrackIds } = filterFmp4InitSegment(
+    headerSlice,
+    preferredAudioTrackIndex,
+  );
+  cacheFmp4TrackFilter(cacheKey, keepTrackIds);
   return keepTrackIds;
 };
 
@@ -1306,9 +1319,16 @@ const handleSafeVodRequest = async (request: Request) => {
         });
       }
 
+      const rawTrackParam = new URL(request.url).searchParams.get('track');
+      const parsedTrackIndex =
+        rawTrackParam !== null && /^\d+$/.test(rawTrackParam)
+          ? Number(rawTrackParam)
+          : undefined;
+
       const rewritten = rewriteHlsManifestForVod(
         manifestRaw,
         resolvedManifestPath,
+        parsedTrackIndex,
       );
       return new Response(rewritten, {
         status: 200,
@@ -1389,10 +1409,16 @@ const handleSafeVodRequest = async (request: Request) => {
         });
       }
 
-      const isHlsSegmentRequest =
-        new URL(request.url).searchParams.get('hls') === '1';
+      const parsedReqUrl = new URL(request.url);
+      const isHlsSegmentRequest = parsedReqUrl.searchParams.get('hls') === '1';
 
       if (isHlsSegmentRequest) {
+        const rawTrackParam = parsedReqUrl.searchParams.get('track');
+        const preferredAudioTrackIndex =
+          rawTrackParam !== null && /^\d+$/.test(rawTrackParam)
+            ? Number(rawTrackParam)
+            : 0;
+        const filterCacheKey = `${resolvedMediaPath}:${preferredAudioTrackIndex}`;
         const slice = await readByteRangeSlice(
           resolvedMediaPath,
           start,
@@ -1403,14 +1429,18 @@ const handleSafeVodRequest = async (request: Request) => {
         let rewritten = false;
 
         if (start === 0) {
-          const { buffer, keepTrackIds } = filterFmp4InitSegment(slice);
-          cacheFmp4TrackFilter(resolvedMediaPath, keepTrackIds);
+          const { buffer, keepTrackIds } = filterFmp4InitSegment(
+            slice,
+            preferredAudioTrackIndex,
+          );
+          cacheFmp4TrackFilter(filterCacheKey, keepTrackIds);
           responseBuffer = keepTrackIds !== null ? buffer : slice;
           rewritten = keepTrackIds !== null;
         } else {
           const keepTrackIds = await resolveFmp4TrackFilter(
             resolvedMediaPath,
             fileSize,
+            preferredAudioTrackIndex,
           );
           const filtered = filterFmp4MediaSegment(slice, keepTrackIds);
           rewritten = filtered !== slice;

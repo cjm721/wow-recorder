@@ -96,8 +96,15 @@ export const parseVodRequestPath = (rawUrl: string): string => {
 export const rewriteHlsManifestForVod = (
   manifestText: string,
   manifestPath: string,
+  audioTrackIndex?: number,
 ): string => {
   const baseDir = path.dirname(manifestPath);
+  const trackQuery =
+    typeof audioTrackIndex === 'number' &&
+    Number.isInteger(audioTrackIndex) &&
+    audioTrackIndex >= 0
+      ? `&track=${audioTrackIndex}`
+      : '';
 
   const toVodUrl = (uri: string): string => {
     if (/^(vod|https?):\/\//i.test(uri)) {
@@ -107,7 +114,7 @@ export const rewriteHlsManifestForVod = (
     const targetPath = path.isAbsolute(decoded)
       ? decoded
       : path.join(baseDir, decoded);
-    return `vod://wcr/?path=${encodeURIComponent(targetPath)}&hls=1`;
+    return `vod://wcr/?path=${encodeURIComponent(targetPath)}&hls=1${trackQuery}`;
   };
 
   return manifestText

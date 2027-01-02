@@ -692,6 +692,15 @@ const GERMAN: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: 'Erweitertes Kampflog ist aus.',
   [Phrase.StatusDescriptionConfiguredGameModes]: 'Warcraft Recorder ist so eingestellt, dass die folgenden Spielmodi aufgenommen werden.',
   [Phrase.CloudConnectionSummary]: 'Verbunden mit {guild} als {user} mit den Berechtigungen {permissions}.',
+  [Phrase.CloudUploadDisableInCombatLabel]: 'Upload im Kampf deaktivieren',
+  [Phrase.CloudUploadDisableInCombatDescription]: 'Pausiert ausstehende und aktive Uploads während der Aufnahme bzw. des Kampfes, um Netzwerkbandbreite und Festplatten-I/O nicht zu beeinträchtigen. Uploads werden nach Aufnahmeende fortgesetzt.',
+  [Phrase.AudioTrackLabelsLabel]: 'Spurnamen',
+  [Phrase.AudioTrackLabelsDescription]: 'Optionale benutzerdefinierte Namen für Audiospuren 1–6 (in den Videometadaten gespeichert und im Player angezeigt).',
+  [Phrase.AudioTrackLabelPlaceholder]: 'Spur {number}',
+  [Phrase.AudioTracksButtonTooltip]: 'Audiospuren',
+  [Phrase.AudioTracksPopoverTitle]: 'Audiospuren',
+  [Phrase.AudioTracksNoneAvailable]: 'Nur eine Audiospur verfügbar',
+  [Phrase.AudioTracksLiveSingleNote]: 'Die Live-Wiedergabe unterstützt jeweils nur eine aktive Spur.',
 };
 
 export default GERMAN;

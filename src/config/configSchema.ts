@@ -89,6 +89,7 @@ export type ConfigurationSchema = {
   cloudUploadForever: boolean;
   cloudUploadRateLimit: boolean;
   cloudUploadRateLimitMbps: number;
+  cloudUploadDisableInCombat: boolean;
   cloudAccountName: string;
   cloudAccountPassword: string;
   cloudGuildName: string;
@@ -133,6 +134,7 @@ export type ConfigurationSchema = {
   relevantCharacters: string[];
   showAllGamesLogPathSettings: boolean;
   latestSeasonName: string;
+  audioTrackLabels: string[];
 };
 
 export type ConfigurationSchemaKey = keyof ConfigurationSchema;
@@ -580,6 +582,11 @@ export const configSchema = {
     type: 'integer',
     default: 100,
   },
+  cloudUploadDisableInCombat: {
+    description: Phrase.CloudUploadDisableInCombatDescription,
+    type: 'boolean',
+    default: false,
+  },
   cloudAccountName: {
     description: Phrase.CloudAccountNameDescription,
     type: 'string',
@@ -801,5 +808,10 @@ export const configSchema = {
     description: Phrase.Unknown, // Not actually exposed.
     type: 'string',
     default: '', // Set on startup.
+  },
+  audioTrackLabels: {
+    description: Phrase.AudioTrackLabelsDescription,
+    type: 'array',
+    default: ['', '', '', '', '', ''],
   },
 };

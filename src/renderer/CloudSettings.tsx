@@ -121,6 +121,7 @@ const CloudSettings = (props: IProps) => {
       cloudAccountPassword: config.cloudAccountPassword,
       cloudGuildName: config.cloudGuildName,
       cloudUpload: config.cloudUpload,
+      cloudUploadDisableInCombat: config.cloudUploadDisableInCombat,
       smbRemotePath: config.smbRemotePath,
       remotePollIntervalSec: config.remotePollIntervalSec,
       remoteCombatRateLimitMbps: config.remoteCombatRateLimitMbps,
@@ -155,6 +156,7 @@ const CloudSettings = (props: IProps) => {
     config.cloudAccountPassword,
     config.cloudGuildName,
     config.cloudUpload,
+    config.cloudUploadDisableInCombat,
     config.smbRemotePath,
     config.remotePollIntervalSec,
     config.remoteCombatRateLimitMbps,
@@ -180,10 +182,12 @@ const CloudSettings = (props: IProps) => {
   const getSwitch = (
     preference: keyof ConfigurationSchema,
     changeFn: (checked: boolean) => void,
+    disabled = false,
   ) => (
     <Switch
       checked={Boolean(config[preference])}
       name={preference}
+      disabled={disabled}
       onCheckedChange={changeFn}
     />
   );
@@ -1147,89 +1151,151 @@ const CloudSettings = (props: IProps) => {
               }}
             />
           </div>
+        </div>
+      </div>
+    );
+  };
 
-          <div className="flex flex-col w-1/6 min-w-44 max-w-56">
-            <Label
-              htmlFor="remoteCombatRateLimitMbps"
-              className="flex items-center"
-            >
-              {getLocalePhrase(language, Phrase.RemoteCombatRateLimitLabel)}
-              <Tooltip
-                content={getLocalePhrase(
-                  language,
-                  configSchema.remoteCombatRateLimitMbps.description,
-                )}
-                side="top"
-              >
-                <Info size={20} className="inline-flex ml-2" />
-              </Tooltip>
-            </Label>
-            <Input
-              name="remoteCombatRateLimitMbps"
-              type="numeric"
-              value={innerCombatRateLimit}
-              onChange={(e) => {
-                const raw = e.target.value;
-                setInnerCombatRateLimit(raw);
-                const parsed = parseInt(raw.trim(), 10);
-                if (
-                  /^\d+$/.test(raw.trim()) &&
-                  Number.isSafeInteger(parsed) &&
-                  parsed >= 0 &&
-                  parsed <= 1000
-                ) {
-                  setConfigValue('remoteCombatRateLimitMbps', parsed);
-                  setConfig((prev) => ({
-                    ...prev,
-                    remoteCombatRateLimitMbps: parsed,
-                  }));
-                }
-              }}
-              onBlur={() => {
-                const parsed = parseInt(innerCombatRateLimit.trim(), 10);
-                if (!Number.isSafeInteger(parsed) || parsed < 0) {
-                  setInnerCombatRateLimit(
-                    String(config.remoteCombatRateLimitMbps ?? 5),
-                  );
-                  return;
-                }
-                const clamped = Math.min(1000, parsed);
-                setInnerCombatRateLimit(String(clamped));
-                setConfigValue('remoteCombatRateLimitMbps', clamped);
-                setConfig((prev) => ({
-                  ...prev,
-                  remoteCombatRateLimitMbps: clamped,
-                }));
-              }}
-            />
-          </div>
+  const getCloudUploadDisableInCombatSwitch = () => {
+    if (!config.cloudUpload) {
+      return <></>;
+    }
 
-          {config.cloudUpload && (
-            <div className="flex flex-col min-w-44">
-              <Label htmlFor="smbLiveUpload" className="flex items-center">
-                {getLocalePhrase(language, Phrase.SmbLiveUploadLabel)}
-                <Tooltip
-                  content={getLocalePhrase(
-                    language,
-                    configSchema.smbLiveUpload.description,
-                  )}
-                  side="top"
-                >
-                  <Info size={20} className="inline-flex ml-2" />
-                </Tooltip>
-              </Label>
-              <div className="flex h-10 items-center">
-                {getSwitch('smbLiveUpload', (checked) => {
-                  setConfigValue('smbLiveUpload', checked);
-                  setConfig((prev) => ({
-                    ...prev,
-                    smbLiveUpload: checked,
-                  }));
-                })}
-              </div>
-            </div>
+    return (
+      <div className="flex flex-col">
+        <Label
+          htmlFor="cloudUploadDisableInCombat"
+          className="flex items-center whitespace-nowrap"
+        >
+          {getLocalePhrase(language, Phrase.CloudUploadDisableInCombatLabel)}
+          <Tooltip
+            content={getLocalePhrase(
+              language,
+              configSchema.cloudUploadDisableInCombat.description,
+            )}
+            side="top"
+          >
+            <Info size={20} className="inline-flex ml-2 shrink-0" />
+          </Tooltip>
+        </Label>
+        <div className="flex h-10 items-center">
+          {getSwitch('cloudUploadDisableInCombat', (checked) => {
+            setConfigValue('cloudUploadDisableInCombat', checked);
+            if (checked && config.smbLiveUpload) {
+              setConfigValue('smbLiveUpload', false);
+            }
+            setConfig((prev) => ({
+              ...prev,
+              cloudUploadDisableInCombat: checked,
+              smbLiveUpload: checked ? false : prev.smbLiveUpload,
+            }));
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const getSmbLiveUploadSwitch = () => {
+    if (!config.cloudUpload || config.cloudProvider !== 'smb') {
+      return <></>;
+    }
+
+    const disabled = Boolean(config.cloudUploadDisableInCombat);
+
+    return (
+      <div className="flex flex-col">
+        <Label
+          htmlFor="smbLiveUpload"
+          className="flex items-center whitespace-nowrap"
+        >
+          {getLocalePhrase(language, Phrase.SmbLiveUploadLabel)}
+          <Tooltip
+            content={getLocalePhrase(
+              language,
+              configSchema.smbLiveUpload.description,
+            )}
+            side="top"
+          >
+            <Info size={20} className="inline-flex ml-2 shrink-0" />
+          </Tooltip>
+        </Label>
+        <div className="flex h-10 items-center">
+          {getSwitch(
+            'smbLiveUpload',
+            (checked) => {
+              setConfigValue('smbLiveUpload', checked);
+              setConfig((prev) => ({
+                ...prev,
+                smbLiveUpload: checked,
+              }));
+            },
+            disabled,
           )}
         </div>
+      </div>
+    );
+  };
+
+  const getCombatRateLimitField = () => {
+    if (!config.cloudUpload || config.cloudProvider !== 'smb') {
+      return <></>;
+    }
+
+    return (
+      <div className="flex flex-col w-1/6 min-w-44 max-w-56">
+        <Label
+          htmlFor="remoteCombatRateLimitMbps"
+          className="flex items-center whitespace-nowrap"
+        >
+          {getLocalePhrase(language, Phrase.RemoteCombatRateLimitLabel)}
+          <Tooltip
+            content={getLocalePhrase(
+              language,
+              configSchema.remoteCombatRateLimitMbps.description,
+            )}
+            side="top"
+          >
+            <Info size={20} className="inline-flex ml-2 shrink-0" />
+          </Tooltip>
+        </Label>
+        <Input
+          name="remoteCombatRateLimitMbps"
+          type="numeric"
+          value={innerCombatRateLimit}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setInnerCombatRateLimit(raw);
+            const parsed = parseInt(raw.trim(), 10);
+            if (
+              /^\d+$/.test(raw.trim()) &&
+              Number.isSafeInteger(parsed) &&
+              parsed >= 0 &&
+              parsed <= 1000
+            ) {
+              setConfigValue('remoteCombatRateLimitMbps', parsed);
+              setConfig((prev) => ({
+                ...prev,
+                remoteCombatRateLimitMbps: parsed,
+              }));
+            }
+          }}
+          onBlur={() => {
+            const parsed = parseInt(innerCombatRateLimit.trim(), 10);
+            if (!Number.isSafeInteger(parsed) || parsed < 0) {
+              setInnerCombatRateLimit(
+                String(config.remoteCombatRateLimitMbps ?? 5),
+              );
+              return;
+            }
+            const clamped = Math.min(1000, parsed);
+            setInnerCombatRateLimit(String(clamped));
+            setConfigValue('remoteCombatRateLimitMbps', clamped);
+            setConfig((prev) => ({
+              ...prev,
+              remoteCombatRateLimitMbps: clamped,
+            }));
+          }}
+        />
       </div>
     );
   };
@@ -1565,13 +1631,22 @@ const CloudSettings = (props: IProps) => {
               {getLocalePhrase(language, Phrase.CloudUploadSettingsLabel)}
             </CategoryHeading>
             <Separator className="mt-2 mb-4" />
-            <div className="flex flex-row gap-x-6">
-              {getCloudUploadSwitch()}
-              {getRetailUploadSwitch()}
-              {getForeverUploadSwitch()}
-              {getClassicUploadSwitch()}
-              {getCloudUploadRateLimitSwitch()}
-              {getRateLimitField()}
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-row gap-x-6 gap-y-4 flex-wrap items-end">
+                {getCloudUploadSwitch()}
+                {getRetailUploadSwitch()}
+                {getForeverUploadSwitch()}
+                {getClassicUploadSwitch()}
+                {getCloudUploadRateLimitSwitch()}
+                {getRateLimitField()}
+              </div>
+              {config.cloudUpload && (
+                <div className="flex flex-row gap-x-6 gap-y-4 flex-wrap items-end">
+                  {getCloudUploadDisableInCombatSwitch()}
+                  {getSmbLiveUploadSwitch()}
+                  {getCombatRateLimitField()}
+                </div>
+              )}
             </div>
           </div>
 

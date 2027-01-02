@@ -159,7 +159,7 @@ public static class WcrWinCopy {
     SetLowPriority();
     bool cancel = false;
     int lastPct = -1;
-    long targetBps = initialRateBps > 0 ? initialRateBps : 0;
+    long targetBps = initialRateBps < 0 ? -1 : (initialRateBps > 0 ? initialRateBps : 0);
     var rateChanged = new ManualResetEventSlim(false);
     var cts = new CancellationTokenSource();
 
@@ -170,7 +170,7 @@ public static class WcrWinCopy {
           if (line.StartsWith("RATE:")) {
             long parsed;
             if (long.TryParse(line.Substring(5), out parsed)) {
-              Interlocked.Exchange(ref targetBps, parsed > 0 ? parsed : 0);
+              Interlocked.Exchange(ref targetBps, parsed < 0 ? -1 : (parsed > 0 ? parsed : 0));
               rateChanged.Set();
             }
           }
@@ -190,6 +190,14 @@ public static class WcrWinCopy {
       }
 
       long rate = Interlocked.Read(ref targetBps);
+      while (rate < 0 && !cts.IsCancellationRequested) {
+        rateChanged.Reset();
+        rate = Interlocked.Read(ref targetBps);
+        if (rate >= 0) break;
+        rateChanged.Wait(250);
+        windowStartTicks = 0;
+        windowStartBytes = transferred;
+      }
       if (rate <= 0) {
         windowStartTicks = 0;
         windowStartBytes = transferred;
@@ -270,10 +278,9 @@ try {
 `;
 
   const encoded = Buffer.from(ps, 'utf16le').toString('base64');
-  const initialBps = Math.max(
-    0,
-    Math.floor(transferControl?.initialMaxBytesPerSec ?? 0),
-  );
+  const rawInitialBps = transferControl?.initialMaxBytesPerSec ?? 0;
+  const initialBps =
+    rawInitialBps < 0 ? -1 : Math.max(0, Math.floor(rawInitialBps));
 
   return new Promise<boolean>((resolve, reject) => {
     const child = spawn(
@@ -309,7 +316,7 @@ try {
 
     const unregister = transferControl?.register?.((bps) => {
       if (child.stdin && !child.stdin.destroyed && child.stdin.writable) {
-        const clamped = Math.max(0, Math.floor(bps));
+        const clamped = bps < 0 ? -1 : Math.max(0, Math.floor(bps));
         child.stdin.write(`RATE:${clamped}\n`);
       }
     });
@@ -401,7 +408,8 @@ const copyFileChunked = async (
   }
 
   const configuredBps = rateMbps > 0 ? rateMbps * 1024 * 1024 : 0;
-  let dynamicMaxBps = Math.max(0, transferControl?.initialMaxBytesPerSec ?? 0);
+  const rawInitialBps = transferControl?.initialMaxBytesPerSec ?? 0;
+  let dynamicMaxBps = rawInitialBps < 0 ? -1 : Math.max(0, rawInitialBps);
   let rateChanged = false;
   let wakeSignaled = false;
   let wakeResolver: (() => void) | null = null;
@@ -442,7 +450,7 @@ const copyFileChunked = async (
   };
 
   const unregister = transferControl?.register?.((bps) => {
-    const nextBps = Math.max(0, bps);
+    const nextBps = bps < 0 ? -1 : Math.max(0, bps);
     if (nextBps !== dynamicMaxBps) {
       dynamicMaxBps = nextBps;
       rateChanged = true;
@@ -473,6 +481,11 @@ const copyFileChunked = async (
     while (readOffset < totalBytes) {
       if (writeError) {
         throw writeError;
+      }
+
+      if (dynamicMaxBps < 0) {
+        await waitForWake(5000);
+        continue;
       }
 
       if (
@@ -652,10 +665,12 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
   private pollIntervalMs = 0;
   private combatRateLimitMbps = 5;
   private liveUploadEnabled = false;
+  private disableUploadInCombat = false;
   private liveUploader = new SmbLiveUploader();
   private nextPollAt: number | undefined;
   private recordingActive = false;
-  private activeTransfers = new Set<(bytesPerSec: number) => void>();
+  private activeUploadTransfers = new Set<(bytesPerSec: number) => void>();
+  private activeDownloadTransfers = new Set<(bytesPerSec: number) => void>();
   private lastRefreshAt = 0;
   private retryTimer: NodeJS.Timeout | null = null;
   private resumeTimer: NodeJS.Timeout | null = null;
@@ -724,18 +739,35 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
     return this.combatRateLimitMbps * 1024 * 1024;
   }
 
-  private notifyActiveTransfersRate(): void {
-    const bps = this.getEffectiveCombatBytesPerSec();
-    this.activeTransfers.forEach((setter) => setter(bps));
+  private getEffectiveUploadBytesPerSec(): number {
+    if (this.recordingActive && this.disableUploadInCombat) {
+      return -1;
+    }
+    return this.getEffectiveCombatBytesPerSec();
   }
 
-  private createTransferThrottleControl(): TransferThrottleControl {
+  private notifyActiveTransfersRate(): void {
+    const downloadBps = this.getEffectiveCombatBytesPerSec();
+    this.activeDownloadTransfers.forEach((setter) => setter(downloadBps));
+
+    const uploadBps = this.getEffectiveUploadBytesPerSec();
+    this.activeUploadTransfers.forEach((setter) => setter(uploadBps));
+  }
+
+  private createTransferThrottleControl(
+    isUpload = false,
+  ): TransferThrottleControl {
+    const activeSet = isUpload
+      ? this.activeUploadTransfers
+      : this.activeDownloadTransfers;
     return {
-      initialMaxBytesPerSec: this.getEffectiveCombatBytesPerSec(),
+      initialMaxBytesPerSec: isUpload
+        ? this.getEffectiveUploadBytesPerSec()
+        : this.getEffectiveCombatBytesPerSec(),
       register: (setter) => {
-        this.activeTransfers.add(setter);
+        activeSet.add(setter);
         return () => {
-          this.activeTransfers.delete(setter);
+          activeSet.delete(setter);
         };
       },
     };
@@ -877,6 +909,7 @@ export default class SmbRemoteClient implements RemoteStorageProvider {
         ? Math.max(0, cfg.remoteCombatRateLimitMbps)
         : 5;
     this.liveUploadEnabled = Boolean(cfg.smbLiveUpload);
+    this.disableUploadInCombat = Boolean(cfg.cloudUploadDisableInCombat);
     this.limit = 0;
     this.notifyActiveTransfersRate();
     getSharedViewCache().resetLoadedState();
@@ -2129,7 +2162,8 @@ foreach ($subName in $subDirs) {
       this.authenticated &&
       this.authorized &&
       this.write &&
-      this.liveUploadEnabled
+      this.liveUploadEnabled &&
+      !this.disableUploadInCombat
     );
   }
 
@@ -2248,7 +2282,7 @@ foreach ($subName in $subDirs) {
         partMp4Path,
         rate,
         progressCallback,
-        this.createTransferThrottleControl(),
+        this.createTransferThrottleControl(true),
       );
       await fs.promises.rename(partMp4Path, finalMp4Path);
     } catch (err) {

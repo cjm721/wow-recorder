@@ -105,7 +105,12 @@ declare global {
           audio: KillVideoAudio,
         ): void;
 
-        getAudioPeaks(videoPath: string): Promise<number[] | null>;
+        getAudioPeaks(
+          videoPath: string,
+          trackIndex?: number,
+        ): Promise<number[] | null>;
+
+        getAudioTrackCount(videoPath: string): Promise<number | null>;
 
         getPathForFile(file: File): string;
 

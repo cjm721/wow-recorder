@@ -16,6 +16,7 @@ import {
   getDuration,
   getGameGain,
   getMusicGain,
+  getSegmentAudioTrack,
   getSegmentIndexAt,
   getSingleAudioIndex,
   musicEnvelopeAt,
@@ -37,6 +38,29 @@ export const toMediaUrl = (video: RendererVideo) => {
 };
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
+interface MediaAudioTrackList {
+  length: number;
+  [index: number]: { enabled: boolean };
+}
+
+const applySelectedAudioTrack = (
+  el: HTMLMediaElement | null | undefined,
+  trackIndex: number,
+) => {
+  const list = (
+    el as (HTMLMediaElement & { audioTracks?: MediaAudioTrackList }) | null
+  )?.audioTracks;
+  if (!list || list.length === 0) return;
+
+  const clamped = trackIndex >= 0 && trackIndex < list.length ? trackIndex : 0;
+  for (let i = 0; i < list.length; i++) {
+    const shouldEnable = i === clamped;
+    if (list[i].enabled !== shouldEnable) {
+      list[i].enabled = shouldEnable;
+    }
+  }
+};
 
 /**
  * Bring a following media element into line: at the right time, volume and
@@ -128,7 +152,8 @@ export const usePreviewPlayer = (state: EditorState) => {
     const master = v.muted ? 0 : v.volume;
     const game = master * getGameGain(s);
     const music = master * getMusicGain(s);
-    const single = getSingleAudioIndex(s) !== -1;
+    const singleIdx = getSingleAudioIndex(s);
+    const single = singleIdx !== -1;
 
     const { video, singleAudio } = elements.current;
 
@@ -137,6 +162,13 @@ export const usePreviewPlayer = (state: EditorState) => {
       // Splicing, the audio comes from the video on screen.
       video.muted = single;
       video.volume = single ? 0 : clamp01(game * gameEnvelopeAt(s, t));
+      if (!single) {
+        const currentSeg = s.segments[getSegmentIndexAt(s.segments, t)];
+        applySelectedAudioTrack(
+          video,
+          currentSeg ? getSegmentAudioTrack(currentSeg) : 0,
+        );
+      }
       const ready = video.readyState >= 2;
 
       if (p && ready && video.paused) video.play().catch(() => {});
@@ -145,6 +177,13 @@ export const usePreviewPlayer = (state: EditorState) => {
       if (!p && ready && Math.abs(video.currentTime - t) > driftWhilePaused) {
         video.currentTime = t;
       }
+    }
+
+    if (single) {
+      applySelectedAudioTrack(
+        singleAudio,
+        getSegmentAudioTrack(s.segments[singleIdx]),
+      );
     }
 
     follow(singleAudio, single ? t : null, game, p, r);

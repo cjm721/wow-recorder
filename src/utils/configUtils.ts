@@ -10,7 +10,10 @@ import {
 import crypto from 'crypto';
 import path from 'path';
 import ConfigService from '../config/ConfigService';
-import { categoryRecordingSettings } from '../main/constants';
+import {
+  categoryRecordingSettings,
+  defaultAudioTrack,
+} from '../main/constants';
 import { VideoCategory } from '../types/VideoCategory';
 import { ESupportedEncoders } from '../main/obsEnums';
 import { Language, Phrase } from 'localisation/phrases';
@@ -143,6 +146,40 @@ const getObsAudioConfig = (cfg: ConfigService): ObsAudioConfig => {
   };
 };
 
+const getConfiguredAudioTrackLabels = (
+  cfg: ConfigService,
+): string[] | undefined => {
+  const raw = cfg.get<string[]>('audioTrackLabels');
+  const labels = Array.from({ length: 6 }, (_, i) =>
+    Array.isArray(raw) && typeof raw[i] === 'string' ? raw[i].trim() : '',
+  );
+  return labels.some((l) => l.length > 0) ? labels : undefined;
+};
+
+const getAssignedAudioTrackIndices = (
+  cfg: ConfigService,
+): number[] | undefined => {
+  const sources = cfg.get<AudioSource[]>('audioSources');
+  if (!Array.isArray(sources)) {
+    return undefined;
+  }
+
+  let mask = 0;
+  sources.forEach((src) => {
+    if (src.device) {
+      mask |= src.tracks ?? defaultAudioTrack;
+    }
+  });
+
+  const indices: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    if (mask & (1 << i)) {
+      indices.push(i);
+    }
+  }
+  return indices;
+};
+
 const getOverlayConfig = (cfg: ConfigService): ObsOverlayConfig => {
   return {
     chatOverlayEnabled: cfg.get<boolean>('chatOverlayEnabled'),
@@ -176,6 +213,7 @@ const getCloudConfig = (): CloudConfig => {
     remotePollIntervalSec: cfg.get<number>('remotePollIntervalSec'),
     remoteCombatRateLimitMbps: cfg.get<number>('remoteCombatRateLimitMbps'),
     smbLiveUpload: cfg.get<boolean>('smbLiveUpload'),
+    cloudUploadDisableInCombat: cfg.get<boolean>('cloudUploadDisableInCombat'),
     remoteCacheEnabled: cfg.get<boolean>('remoteCacheEnabled'),
     remoteCachePath: cfg.get<string>('remoteCachePath'),
     remoteCacheMaxStorage: cfg.get<number>('remoteCacheMaxStorage'),
@@ -440,6 +478,8 @@ export {
   getObsAudioConfig,
   getOverlayConfig,
   getCloudConfig,
+  getAssignedAudioTrackIndices,
+  getConfiguredAudioTrackLabels,
   validateBaseConfig,
   getLocaleError,
 };

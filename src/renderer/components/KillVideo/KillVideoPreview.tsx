@@ -102,6 +102,7 @@ const KillVideoPreview = (props: KillVideoPreviewProps) => {
             ref={setVideo}
             src={toMediaUrl(segment.video)}
             className="w-full h-full object-contain cursor-pointer"
+            onLoadedMetadata={player.resync}
             onLoadedData={player.onVideoLoaded}
             onEnded={() => player.setPlaying(false)}
             onClick={player.togglePlaying}

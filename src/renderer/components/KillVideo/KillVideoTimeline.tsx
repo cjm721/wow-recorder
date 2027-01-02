@@ -57,6 +57,7 @@ interface KillVideoTimelineProps {
   setSelection: (selection: Selection) => void;
   fileDragOver: boolean;
   timeAtPointRef: MutableRefObject<TimeAtPoint | null>;
+  probedTrackCounts?: Record<string, number>;
   settings: ReactNode; // Shown in the toolbar, after undo and redo.
   language: Language;
 }
@@ -269,6 +270,7 @@ const KillVideoTimeline = (props: KillVideoTimelineProps) => {
     setSelection,
     fileDragOver,
     timeAtPointRef,
+    probedTrackCounts,
     settings,
     language,
   } = props;
@@ -536,7 +538,13 @@ const KillVideoTimeline = (props: KillVideoTimelineProps) => {
                 <ViewpointTrack {...trackProps} />
               </div>
               <div className={rowBorder} style={{ height: trackHeights.game }}>
-                <GameAudioTrack state={state} pps={pps} language={language} />
+                <GameAudioTrack
+                  state={state}
+                  pps={pps}
+                  apply={apply}
+                  probedTrackCounts={probedTrackCounts}
+                  language={language}
+                />
               </div>
               <div className={rowBorder} style={{ height: trackHeights.music }}>
                 <MusicTrack

@@ -76,6 +76,15 @@ export default class CloudClient implements RemoteStorageProvider {
   private enabled = false;
 
   /**
+   * Whether combat/recording is currently active and uploads should pause in combat.
+   */
+  private recordingActive = false;
+
+  private disableUploadInCombat = false;
+
+  private uploadResumeWaiters: Array<() => void> = [];
+
+  /**
    * Indicates whether the client is authenticated or not.
    */
   private authenticated = false;
@@ -556,6 +565,10 @@ export default class CloudClient implements RemoteStorageProvider {
     });
 
     this.enabled = cloudStorage && cloudProvider === 'wcr';
+    this.disableUploadInCombat = Boolean(config.cloudUploadDisableInCombat);
+    if (!this.shouldPauseUploads()) {
+      this.wakeUploadWaiters();
+    }
 
     if (!this.enabled) {
       console.info('[CloudClient] Cloud storage is not enabled');
@@ -808,6 +821,40 @@ export default class CloudClient implements RemoteStorageProvider {
     });
   }
 
+  public setRecordingActive(active: boolean): void {
+    this.recordingActive = active;
+    if (!this.shouldPauseUploads()) {
+      this.wakeUploadWaiters();
+    }
+  }
+
+  private shouldPauseUploads(): boolean {
+    return this.recordingActive && this.disableUploadInCombat;
+  }
+
+  private wakeUploadWaiters(): void {
+    if (this.uploadResumeWaiters.length === 0) {
+      return;
+    }
+    const waiters = this.uploadResumeWaiters;
+    this.uploadResumeWaiters = [];
+    waiters.forEach((resolve) => resolve());
+  }
+
+  private async waitUntilUploadsAllowed(): Promise<void> {
+    if (!this.shouldPauseUploads()) {
+      return;
+    }
+
+    console.info('[CloudClient] Pausing upload while in combat');
+    while (this.shouldPauseUploads()) {
+      await new Promise<void>((resolve) => {
+        this.uploadResumeWaiters.push(resolve);
+      });
+    }
+    console.info('[CloudClient] Resuming upload after combat');
+  }
+
   /**
    * Write a file into R2.
    *
@@ -820,6 +867,7 @@ export default class CloudClient implements RemoteStorageProvider {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     progressCallback = (_progress: number) => {},
   ) {
+    await this.waitUntilUploadsAllowed();
     const key = path.basename(file);
 
     console.info(
@@ -1079,6 +1127,8 @@ export default class CloudClient implements RemoteStorageProvider {
     let success = false;
 
     while (!success && attempts < 10) {
+      await this.waitUntilUploadsAllowed();
+
       if (attempts > 0) {
         const delay = Math.min(5000, 1000 * 2 ** (attempts - 1));
 
@@ -1159,6 +1209,7 @@ export default class CloudClient implements RemoteStorageProvider {
     // turn. We need to keep track of the etags returned to use when
     // completing the multipart upload.
     for (let part = 0; part < numParts; part++) {
+      await this.waitUntilUploadsAllowed();
       console.debug('[CloudClient] Starting part', part + 1);
 
       const url = urls[part];

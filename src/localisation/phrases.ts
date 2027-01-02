@@ -689,6 +689,15 @@ enum Phrase {
   AdvancedCombatLoggingOff,
   StatusDescriptionConfiguredGameModes,
   CloudConnectionSummary, // Contains {guild}, {user} and {permissions} placeholders.
+  CloudUploadDisableInCombatLabel,
+  CloudUploadDisableInCombatDescription,
+  AudioTrackLabelsLabel,
+  AudioTrackLabelsDescription,
+  AudioTrackLabelPlaceholder, // Contains {number} placeholder.
+  AudioTracksButtonTooltip,
+  AudioTracksPopoverTitle,
+  AudioTracksNoneAvailable,
+  AudioTracksLiveSingleNote,
 }
 
 enum Language {

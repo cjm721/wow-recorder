@@ -692,6 +692,15 @@ const KOREAN: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: '고급 전투 기록 꺼짐.',
   [Phrase.StatusDescriptionConfiguredGameModes]: '다음 게임 모드를 녹화하도록 구성되었습니다.',
   [Phrase.CloudConnectionSummary]: '{guild}에 {user}(으)로 연결됨. 권한: {permissions}.',
+  [Phrase.CloudUploadDisableInCombatLabel]: '전투 중 업로드 비활성화',
+  [Phrase.CloudUploadDisableInCombatDescription]: '녹화/전투 중 대기 중이거나 진행 중인 업로드를 일시 중지하여 네트워크 대역폭과 디스크 I/O에 영향을 주지 않습니다. 녹화가 끝나면 다시 시작됩니다.',
+  [Phrase.AudioTrackLabelsLabel]: '트랙 이름',
+  [Phrase.AudioTrackLabelsDescription]: '오디오 트랙 1–6의 사용자 지정 이름(선택 사항, 비디오 메타데이터에 저장되며 플레이어에 표시됩니다).',
+  [Phrase.AudioTrackLabelPlaceholder]: '트랙 {number}',
+  [Phrase.AudioTracksButtonTooltip]: '오디오 트랙',
+  [Phrase.AudioTracksPopoverTitle]: '오디오 트랙',
+  [Phrase.AudioTracksNoneAvailable]: '사용 가능한 오디오 트랙이 하나뿐입니다',
+  [Phrase.AudioTracksLiveSingleNote]: '실시간 재생에서는 한 번에 하나의 트랙만 활성화할 수 있습니다.',
 };
 
 export default KOREAN;

@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import { Slider } from '@mui/material';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PauseIcon from '@mui/icons-material/Pause';
@@ -7,10 +7,12 @@ import VolumeDownIcon from '@mui/icons-material/VolumeDown';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import VolumeMuteIcon from '@mui/icons-material/VolumeMute';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import { AudioLines, Check } from 'lucide-react';
 import { getLocalePhrase } from 'localisation/translations';
 import { Language, Phrase } from 'localisation/phrases';
 import { Button } from '../Button/Button';
 import { Tooltip } from '../Tooltip/Tooltip';
+import { Popover, PopoverContent, PopoverTrigger } from '../Popover/Popover';
 import { secToMmSs } from '../../rendererutils';
 
 /**
@@ -143,6 +145,87 @@ export const ProgressText = (props: {
         {secToMmSs(progress)} / {max}
       </span>
     </div>
+  );
+};
+
+export type AudioTrackOption = {
+  index: number;
+  label: string;
+  enabled: boolean;
+};
+
+export const AudioTrackSelector = (props: {
+  tracks: AudioTrackOption[];
+  onToggleTrack: (index: number) => void;
+  liveMode: boolean;
+  language: Language;
+}) => {
+  const { tracks, onToggleTrack, liveMode, language } = props;
+  const [open, setOpen] = useState(false);
+  const disabled = tracks.length <= 1;
+
+  if (disabled) {
+    return (
+      <Tooltip
+        content={getLocalePhrase(language, Phrase.AudioTracksNoneAvailable)}
+      >
+        <div>
+          <Button variant="ghost" size="xs" disabled>
+            <AudioLines size={18} color="white" className="opacity-40" />
+          </Button>
+        </div>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip
+        open={open ? false : undefined}
+        content={getLocalePhrase(language, Phrase.AudioTracksButtonTooltip)}
+        interactiveTrigger
+      >
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="xs">
+            <AudioLines size={18} color="white" />
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent
+        side="top"
+        align="start"
+        className="w-60 p-2 bg-popover border-popover-border text-popover-foreground"
+      >
+        <div className="px-2 py-1 text-xs font-semibold border-b border-popover-border mb-1">
+          {getLocalePhrase(language, Phrase.AudioTracksPopoverTitle)}
+        </div>
+        <div className="flex flex-col gap-0.5">
+          {tracks.map((track) => (
+            <button
+              key={track.index}
+              type="button"
+              onClick={() => onToggleTrack(track.index)}
+              className="flex items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground transition-colors"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-popover-border text-[10px] font-mono text-foreground-lighter">
+                  {track.index + 1}
+                </span>
+                <span className="truncate">{track.label}</span>
+              </span>
+              <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                {track.enabled && <Check size={14} />}
+              </span>
+            </button>
+          ))}
+        </div>
+        {liveMode && (
+          <div className="mt-1.5 border-t border-popover-border px-2 pt-1.5 text-[11px] text-foreground-lighter">
+            {getLocalePhrase(language, Phrase.AudioTracksLiveSingleNote)}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 };
 

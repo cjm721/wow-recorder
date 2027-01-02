@@ -691,6 +691,15 @@ const PORTUGUESE_BRAZIL: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: 'Registro avançado desativado.',
   [Phrase.StatusDescriptionConfiguredGameModes]: 'O Warcraft Recorder está configurado para gravar os seguintes modos de jogo.',
   [Phrase.CloudConnectionSummary]: 'Conectado a {guild} como {user} com as permissões {permissions}.',
+  [Phrase.CloudUploadDisableInCombatLabel]: 'Desativar envio em combate',
+  [Phrase.CloudUploadDisableInCombatDescription]: 'Pausa envios na fila e ativos durante a gravação/combate para não afetar a rede e o disco. Os envios são retomados ao fim da gravação.',
+  [Phrase.AudioTrackLabelsLabel]: 'Nomes das faixas',
+  [Phrase.AudioTrackLabelsDescription]: 'Nomes personalizados opcionais para as faixas de áudio 1–6 (salvos nos metadados do vídeo e exibidos no player).',
+  [Phrase.AudioTrackLabelPlaceholder]: 'Faixa {number}',
+  [Phrase.AudioTracksButtonTooltip]: 'Faixas de áudio',
+  [Phrase.AudioTracksPopoverTitle]: 'Faixas de áudio',
+  [Phrase.AudioTracksNoneAvailable]: 'Apenas uma faixa de áudio disponível',
+  [Phrase.AudioTracksLiveSingleNote]: 'A reprodução ao vivo suporta apenas uma faixa ativa por vez.',
 };
 
 export default PORTUGUESE_BRAZIL;

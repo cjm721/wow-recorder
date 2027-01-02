@@ -55,6 +55,8 @@ import SaveIcon from '@mui/icons-material/Save';
 import CloudOffIcon from '@mui/icons-material/CloudOff';
 import Separator from './components/Separator/Separator';
 import {
+  AudioTrackOption,
+  AudioTrackSelector,
   ControlBar,
   FullscreenButton,
   nextPlaybackRate,
@@ -70,6 +72,23 @@ import ShortcutLegendDialog from './ShortcutLegendDialog';
 import { toast } from './components/Toast/useToast';
 import { Phrase } from 'localisation/phrases';
 import { VideoCategory } from 'types/VideoCategory';
+
+interface HtmlAudioTrack {
+  id: string;
+  kind: string;
+  label: string;
+  language: string;
+  enabled: boolean;
+}
+
+interface HtmlAudioTrackList extends EventTarget {
+  length: number;
+  [index: number]: HtmlAudioTrack;
+}
+
+interface VideoElementWithAudioTracks extends HTMLVideoElement {
+  audioTracks?: HtmlAudioTrackList;
+}
 
 interface IProps {
   videos: RendererVideo[];
@@ -264,6 +283,140 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         );
 
   const primarySrc = srcs[0] || '';
+  const primaryIsM3u8 = /\.m3u8($|\?|#)/i.test(primarySrc);
+  const [audioTracks, setAudioTracks] = useState<AudioTrackOption[]>([]);
+  const [hlsAudioTrackIndex, setHlsAudioTrackIndex] = useState<number>(0);
+  const [hlsStartPos, setHlsStartPos] = useState<number | null>(null);
+  const recordedTrackLabels = !instantReplay
+    ? videos[0]?.audioTrackLabels
+    : undefined;
+
+  const resolveTrackLabel = useCallback(
+    (index: number, embeddedLabel?: string) => {
+      const fallback = getLocalePhrase(
+        language,
+        Phrase.AudioTrackLabelPlaceholder,
+      ).replace('{number}', String(index + 1));
+
+      const recordedLabel = recordedTrackLabels?.[index]?.trim();
+      if (recordedLabel) {
+        return recordedLabel;
+      }
+
+      const cleanedEmbedded = embeddedLabel?.trim();
+      if (cleanedEmbedded && cleanedEmbedded !== 'SoundHandler') {
+        return cleanedEmbedded;
+      }
+
+      return fallback;
+    },
+    [language, recordedTrackLabels],
+  );
+
+  const syncAudioTracks = useCallback(() => {
+    if (primaryIsM3u8) {
+      const count =
+        recordedTrackLabels && recordedTrackLabels.length > 0
+          ? recordedTrackLabels.length
+          : 6;
+      const next: AudioTrackOption[] = Array.from(
+        { length: count },
+        (_, index) => ({
+          index,
+          label: resolveTrackLabel(index),
+          enabled: index === hlsAudioTrackIndex,
+        }),
+      );
+      setAudioTracks(next);
+      return;
+    }
+
+    const el = player1.current as VideoElementWithAudioTracks | null;
+    const list = el?.audioTracks;
+    if (!list || list.length === 0) {
+      setAudioTracks([]);
+      return;
+    }
+
+    const next: AudioTrackOption[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const track = list[i];
+      next.push({
+        index: i,
+        label: resolveTrackLabel(i, track?.label),
+        enabled: Boolean(track?.enabled),
+      });
+    }
+    setAudioTracks(next);
+  }, [
+    primaryIsM3u8,
+    hlsAudioTrackIndex,
+    recordedTrackLabels,
+    resolveTrackLabel,
+  ]);
+
+  useEffect(() => {
+    setHlsAudioTrackIndex(0);
+    setHlsStartPos(null);
+  }, [primarySrc]);
+
+  useEffect(() => {
+    syncAudioTracks();
+
+    if (primaryIsM3u8) {
+      return undefined;
+    }
+
+    const el = player1.current as VideoElementWithAudioTracks | null;
+    if (!el) {
+      return undefined;
+    }
+
+    const handleSync = () => syncAudioTracks();
+    el.addEventListener('loadedmetadata', handleSync);
+
+    const list = el.audioTracks;
+    list?.addEventListener('addtrack', handleSync);
+    list?.addEventListener('removetrack', handleSync);
+    list?.addEventListener('change', handleSync);
+
+    return () => {
+      el.removeEventListener('loadedmetadata', handleSync);
+      list?.removeEventListener('addtrack', handleSync);
+      list?.removeEventListener('removetrack', handleSync);
+      list?.removeEventListener('change', handleSync);
+    };
+  }, [primarySrc, primaryIsM3u8, syncAudioTracks]);
+
+  const handleToggleAudioTrack = (index: number) => {
+    if (primaryIsM3u8) {
+      if (index === hlsAudioTrackIndex) {
+        return;
+      }
+      const current = player1.current?.currentTime;
+      if (
+        typeof current === 'number' &&
+        Number.isFinite(current) &&
+        current > 0
+      ) {
+        persistentProgressRef.current = current;
+        setHlsStartPos(current);
+      }
+      readyPlayers.current.clear();
+      setSpinner(true);
+      setHlsAudioTrackIndex(index);
+      return;
+    }
+
+    const el = player1.current as VideoElementWithAudioTracks | null;
+    const list = el?.audioTracks;
+    if (!list || index < 0 || index >= list.length) {
+      return;
+    }
+    list[index].enabled = !list[index].enabled;
+    syncAudioTracks();
+  };
+
   useEffect(() => {
     if (!/\.m3u8($|\?|#)/i.test(primarySrc)) {
       return undefined;
@@ -330,7 +483,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
       attachedApi?.off?.('hlsError', onHlsError);
       attachedApi?.off?.('hlsLevelUpdated', onLevelUpdated);
     };
-  }, [primarySrc]);
+  }, [primarySrc, hlsAudioTrackIndex]);
 
   // Read and store the video player state of 'volume' and 'muted' so that we may
   // restore it when selecting a different video. This config gets stored as a
@@ -743,6 +896,10 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
    * all active viewpoints have reported ready.
    */
   const onReady = (playerIndex: number) => {
+    if (playerIndex === 0) {
+      syncAudioTracks();
+    }
+
     readyPlayers.current.add(playerIndex);
     const check = instantReplay ? 1 : videos.length;
 
@@ -928,7 +1085,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
     if (isM3u8) {
       safe = /^https?:\/\//i.test(src)
         ? src
-        : `vod://wcr/stream.m3u8?path=${encodeURIComponent(src)}`;
+        : `vod://wcr/stream.m3u8?path=${encodeURIComponent(src)}&track=${hlsAudioTrackIndex}`;
     } else {
       safe = /^https?:\/\//i.test(src)
         ? src
@@ -936,11 +1093,14 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
       safe += timestamp.current;
     }
 
+    const startPos =
+      isM3u8 && hlsStartPos !== null ? hlsStartPos : initialStartPos;
+
     const hlsConfig: Record<string, unknown> = {
       // hls-video-element defaults liveDurationInfinity to true, which pins
       // HTMLVideoElement.duration at Infinity and breaks seekable scrubbing.
       ...(isM3u8 ? { liveDurationInfinity: false } : {}),
-      ...(initialStartPos > 0 ? { startPosition: initialStartPos } : {}),
+      ...(startPos > 0 ? { startPosition: startPos } : {}),
       // Start near the live edge without forcing liveMaxLatencyDurationCount
       // so viewers can scrub back anywhere in the EVENT timeline freely.
       ...(isLiveStream ? { liveSyncDurationCount: 2 } : {}),
@@ -951,6 +1111,8 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         ? { hls: hlsConfig }
         : undefined;
 
+    const playerKey = isM3u8 ? `${src}#track=${hlsAudioTrackIndex}` : src;
+
     return (
       <ReactPlayer
         id="react-player"
@@ -958,7 +1120,7 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
         ref={player}
         height="100%"
         width="100%"
-        key={src}
+        key={playerKey}
         src={safe}
         config={playerConfig}
         style={style}
@@ -1427,6 +1589,12 @@ export const VideoPlayer = forwardRef<VideoPlayerRef, IProps>((props, ref) => {
           volume={volume}
           muted={muted}
           onChange={handleVolumeChange}
+        />
+        <AudioTrackSelector
+          tracks={audioTracks}
+          onToggleTrack={handleToggleAudioTrack}
+          liveMode={primaryIsM3u8}
+          language={language}
         />
         {clipMode ? renderClipProgressSlider() : renderProgressSlider()}
         <ProgressText

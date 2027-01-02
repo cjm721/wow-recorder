@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.20] - 2027-01-01
+### Added
+- Added `Disable Upload in Combat` toggle in Cloud Settings (`cloudUploadDisableInCombat`) to pause queued/active uploads and disable live SMB uploads while recording is active.
+- Added custom audio track labels in the Scene Editor (filtered to tracks with an attached device, shown on source track toggles, stored in `.json` metadata, and embedded as `title`/`handler_name` stream metadata in finalized `.mp4` files).
+- Added an audio track selector next to the volume slider in `VideoPlayer` supporting multi-track toggling on `.mp4` playback (`enable-experimental-web-platform-features`) and single-track switching (`?track=`) on live SMB `.m3u8` streams.
+- Added per-segment audio track selection in the Kill Video Editor (both per waveform block and in the timeline toolbar) with per-track waveforms, preview switching, and `ffprobe`-based audio stream count detection.
+
+### Changed
+- Moved `Live Upload While Recording` and `Speed While Recording (MB/s)` under the Upload Settings category on the Cloud tab.
+- Filtered unassigned OBS audio tracks out during `VideoProcessQueue.cutVideo` and skipped unused trailing silent tracks during Kill Video rendering.
+
 ## [1.0.19] - 2027-01-01
 ### Changed
 - Merged upstream Warcraft Recorder tag `7.17.0` (`baseVersion: 7.17.0`).

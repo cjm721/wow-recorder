@@ -1,5 +1,8 @@
 import path from 'path';
-import { getBaseConfig } from '../utils/configUtils';
+import {
+  getAssignedAudioTrackIndices,
+  getBaseConfig,
+} from '../utils/configUtils';
 import DiskSizeMonitor from '../storage/DiskSizeMonitor';
 import ConfigService from '../config/ConfigService';
 import {
@@ -29,7 +32,12 @@ import {
   redactSignedUrls,
 } from './util';
 import RemoteStorageManager from '../storage/RemoteStorageManager';
-import { getKillVideoFilter, getKillVideoInputs } from './killVideoGraph';
+import {
+  getAudioTrackCount,
+  getKillVideoFilter,
+  getKillVideoInputs,
+  getKillVideoOutputTrackCount,
+} from './killVideoGraph';
 import CurrentEncounters from './CurrentEncounters';
 import {
   calibrationChamberEncounters,
@@ -41,6 +49,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import axios from 'axios';
 import DiskClient from 'storage/DiskClient';
 import Recorder from './Recorder';
+import { probeAudioTrackCount } from './audioPeaks';
 import { promises as fspromise } from 'fs';
 
 const atomicQueue = require('atomic-queue');
@@ -48,17 +57,21 @@ const atomicQueue = require('atomic-queue');
 const devMode = process.env.NODE_ENV === 'development';
 const isDebug = devMode || process.env.DEBUG_PROD === 'true';
 
-// Use the dynamically linked ffmpeg.exe we package with OBS in noobs. This
-// allows us to avoid including a static ffmpeg.exe which is an extra 60MB.
+// Use the dynamically linked ffmpeg/ffprobe executables we package with OBS
+// in noobs so we avoid shipping another copy of static binaries.
 const ffmpegPathRel = 'node_modules/noobs/dist/bin/ffmpeg.exe';
+const ffprobePathRel = 'node_modules/noobs/dist/bin/ffprobe.exe';
 
 // The main bundle is in release/app/dist/main in both dev and prod.
 let ffmpegPathAbs = path.resolve(__dirname, '../../', ffmpegPathRel);
+let ffprobePathAbs = path.resolve(__dirname, '../../', ffprobePathRel);
 
 ffmpegPathAbs = fixPathWhenPackaged(ffmpegPathAbs);
+ffprobePathAbs = fixPathWhenPackaged(ffprobePathAbs);
 ffmpeg.setFfmpegPath(ffmpegPathAbs);
+ffmpeg.setFfprobePath(ffprobePathAbs);
 
-export { ffmpegPathAbs, shouldUpload };
+export { ffmpegPathAbs, ffprobePathAbs, shouldUpload };
 
 const shouldUpload = (cfg: ConfigService, metadata: Metadata) => {
   const { category, flavour } = metadata;
@@ -290,6 +303,16 @@ export default class VideoProcessQueue {
   private inProgressKillVideos: string[] = [];
 
   /**
+   * Tracks whether a recording/combat activity is currently active.
+   */
+  private recordingActive = false;
+
+  /**
+   * Waiters notified when uploads are allowed to proceed again.
+   */
+  private uploadResumeWaiters: Array<() => void> = [];
+
+  /**
    * Constructor.
    */
   private constructor() {
@@ -448,6 +471,11 @@ export default class VideoProcessQueue {
 
     try {
       const outputDir = this.cfg.get<string>('storagePath');
+      // Live SMB uploads stream the raw OBS file as-is, so preserve the raw
+      // multi-track labels before cutVideo strips unassigned tracks locally.
+      const smbLiveMetadata = data.liveUploadEligible
+        ? { ...data.metadata }
+        : undefined;
 
       // In a lot of cases this is basically just a copy. But this also
       // covers the cases where we're cutting a section off the end of
@@ -498,7 +526,7 @@ export default class VideoProcessQueue {
                 path.basename(videoPath),
                 rateLimit,
                 progressCallback,
-                data.metadata,
+                smbLiveMetadata ?? data.metadata,
               );
           } finally {
             this.finishUploadingVideo(item);
@@ -531,6 +559,54 @@ export default class VideoProcessQueue {
     done(undefined, saved);
   }
 
+  public setRecordingActive(active: boolean): void {
+    this.recordingActive = active;
+    if (!this.shouldPauseUploads()) {
+      this.wakeUploadWaiters();
+    }
+  }
+
+  public notifyUploadConfigChanged(): void {
+    if (!this.shouldPauseUploads()) {
+      this.wakeUploadWaiters();
+    }
+  }
+
+  private shouldPauseUploads(): boolean {
+    return (
+      this.recordingActive &&
+      this.cfg.get<boolean>('cloudUploadDisableInCombat')
+    );
+  }
+
+  private wakeUploadWaiters(): void {
+    if (this.uploadResumeWaiters.length === 0) {
+      return;
+    }
+    const waiters = this.uploadResumeWaiters;
+    this.uploadResumeWaiters = [];
+    waiters.forEach((resolve) => resolve());
+  }
+
+  private async waitUntilUploadsAllowed(itemPath: string): Promise<void> {
+    if (!this.shouldPauseUploads()) {
+      return;
+    }
+
+    console.info(
+      '[VideoProcessQueue] Pausing upload while in combat:',
+      itemPath,
+    );
+
+    while (this.shouldPauseUploads()) {
+      await new Promise<void>((resolve) => {
+        this.uploadResumeWaiters.push(resolve);
+      });
+    }
+
+    console.info('[VideoProcessQueue] Resuming upload after combat:', itemPath);
+  }
+
   /**
    * Upload a video to the cloud store.
    */
@@ -538,6 +614,8 @@ export default class VideoProcessQueue {
     item: UploadQueueItem,
     done: () => void,
   ): Promise<void> {
+    await this.waitUntilUploadsAllowed(item.path);
+
     let lastProgress = 0;
 
     // Decide if we need to use a rate limit or not. Setting to -1 is unlimited.
@@ -589,6 +667,7 @@ export default class VideoProcessQueue {
         cloudMetadata.start = stats.mtime;
       }
 
+      await this.waitUntilUploadsAllowed(item.path);
       await client.postVideo(cloudMetadata);
     } catch (error) {
       if (axios.isAxiosError(error)) {
@@ -653,38 +732,97 @@ export default class VideoProcessQueue {
     done();
   }
 
+  private static async resolveKillVideoAudioTrackCounts(
+    item: KillVideoQueueItem,
+  ): Promise<KillVideoQueueItem> {
+    const missingSources = Array.from(
+      new Set(
+        item.segments
+          .filter((seg) => {
+            const count = seg.video.audioTrackCount;
+            return !(
+              typeof count === 'number' &&
+              Number.isInteger(count) &&
+              count >= 0
+            );
+          })
+          .map((seg) => seg.video.videoSource),
+      ),
+    );
+
+    if (missingSources.length === 0) {
+      return item;
+    }
+
+    const counts = new Map<string, number>();
+    await Promise.all(
+      missingSources.map(async (src) => {
+        const count = await probeAudioTrackCount(src);
+        if (count !== null) {
+          counts.set(src, count);
+        }
+      }),
+    );
+
+    if (counts.size === 0) {
+      return item;
+    }
+
+    return {
+      ...item,
+      segments: item.segments.map((seg) => {
+        const probed = counts.get(seg.video.videoSource);
+        if (probed === undefined || getAudioTrackCount(seg.video) === probed) {
+          return seg;
+        }
+        return {
+          ...seg,
+          video: {
+            ...seg.video,
+            audioTrackCount: probed,
+          },
+        };
+      }),
+    };
+  }
+
   /**
    * Create a kill video. This is CPU intensive and involves re-encoding. We
    * build a complex filter graph to stitch together the different perspectives
    * with video and audio transitions.
    */
   private async processKillVideoQueueItem(
-    item: KillVideoQueueItem,
+    rawItem: KillVideoQueueItem,
     done: (err: unknown, saved?: VideoCategory) => void,
   ): Promise<void> {
-    if (item.segments.length < 1) {
+    if (rawItem.segments.length < 1) {
       // Programmer error. Can't make a kill video from nothing.
       console.error('[VideoProcessQueue] No segments for kill video');
       done(undefined);
       return;
     }
 
+    const item = await VideoProcessQueue.resolveKillVideoAudioTrackCounts(rawItem);
     const first = item.segments[0].video;
     const videoPath = VideoProcessQueue.prepareKillVideoPath(item.segments);
-    const audioMap = VideoProcessQueue.prepareKillVideoAudioMap();
     const inputs = getKillVideoInputs(item);
+    const outputTrackCount = getKillVideoOutputTrackCount(item);
+    const audioMap = VideoProcessQueue.prepareKillVideoAudioMap(outputTrackCount);
     const filter = getKillVideoFilter(item, inputs);
     console.info('[VideoProcessQueue] Generated filter:', filter);
 
     const fn = ffmpeg()
       .complexFilter(filter)
       .outputOption('-movflags +faststart')
-      .outputOption('-map [v]')
-      .outputOptions(audioMap)
-      .outputOption('-shortest')
+      .outputOption('-map [v]');
+
+    if (audioMap.length > 0) {
+      fn.outputOptions(audioMap).outputOption('-c:a aac');
+    }
+
+    fn.outputOption('-shortest')
       .outputOption('-c:v libx264')
       .outputOption('-crf 22') // Matches "Ultra" in the Recorder.
-      .outputOption('-c:a aac')
       .outputOption('-preset fast')
       .outputOption('-pix_fmt yuv420p')
       .outputOption('-xerror') // Die on error.
@@ -733,6 +871,7 @@ export default class VideoProcessQueue {
         item.segments,
         inputs.songs.map(({ song }) => song),
       );
+      metadata.audioTrackCount = outputTrackCount;
       await writeMetadataFile(videoPath, metadata);
       saved = metadata.category;
 
@@ -1022,19 +1161,65 @@ export default class VideoProcessQueue {
       .setDuration(data.duration)
       // Crucially we copy the video and audio, so we don't do any
       // re-encoding which would take time and CPU.
-      .withVideoCodec('copy')
-      .withAudioCodec('copy')
-      // This argument is "map all streams as they are from the 0th input".
-      // FFmpeg otherwise selects only one audio stream. Modern WCR recordings
-      // contain six, but historically the noobs library only included one so
-      // we need to handle both cases.
-      .outputOption('-map 0')
+      .withVideoCodec('copy');
+
+    const assignedTrackIndices = data.clip
+      ? undefined
+      : getAssignedAudioTrackIndices(this.cfg);
+
+    if (assignedTrackIndices === undefined) {
+      // Preserve all existing streams when clipping or when audioSources are
+      // unavailable (e.g. legacy 1-track vs 6-track clips).
+      fn.withAudioCodec('copy').outputOption('-map 0');
+    } else {
+      fn.outputOption('-map 0:v');
+      if (assignedTrackIndices.length > 0) {
+        fn.withAudioCodec('copy');
+        assignedTrackIndices.forEach((trackIndex) => {
+          fn.outputOption(`-map 0:a:${trackIndex}?`);
+        });
+      }
+    }
+
+    fn
       // Avoid any negative timestamps, which can cause issues with
       // some players, but does extend the video slightly depending on
       // the keyframe alignment.
       .outputOption('-avoid_negative_ts make_zero')
-      .outputOption('-movflags +faststart')
-      .output(outputPath);
+      .outputOption('-movflags +faststart');
+
+    const rawLabels = data.metadata.audioTrackLabels;
+    const outputLabels =
+      assignedTrackIndices !== undefined
+        ? assignedTrackIndices.map((idx) =>
+            typeof rawLabels?.[idx] === 'string' ? rawLabels[idx].trim() : '',
+          )
+        : rawLabels;
+
+    if (assignedTrackIndices !== undefined) {
+      data.metadata.audioTrackCount = assignedTrackIndices.length;
+      data.metadata.audioTrackLabels = outputLabels?.some((l) => l.length > 0)
+        ? outputLabels
+        : undefined;
+    }
+
+    if (Array.isArray(outputLabels)) {
+      outputLabels.forEach((label, index) => {
+        const trimmed = typeof label === 'string' ? label.trim() : '';
+        if (trimmed) {
+          // Set both title and handler_name so media players (Chromium, VLC,
+          // MP4 inspectors) display the custom track name without re-encoding.
+          fn.outputOptions([
+            `-metadata:s:a:${index}`,
+            `title=${trimmed}`,
+            `-metadata:s:a:${index}`,
+            `handler_name=${trimmed}`,
+          ]);
+        }
+      });
+    }
+
+    fn.output(outputPath);
 
     console.time('[VideoProcessQueue] Video cut took:');
     await VideoProcessQueue.ffmpegWrapper(fn, 'Video cut');
@@ -1167,8 +1352,11 @@ export default class VideoProcessQueue {
   /**
    * Prepare and return the audio map for a kill video.
    */
-  private static prepareKillVideoAudioMap() {
-    const map = Array.from({ length: 6 }, (_, track) => `-map [a${track}]`);
+  private static prepareKillVideoAudioMap(outputTrackCount: number) {
+    const map = Array.from(
+      { length: outputTrackCount },
+      (_, track) => `-map [a${track}]`,
+    );
     console.info('[VideoProcessQueue] Audio map filter:', map);
     return map;
   }

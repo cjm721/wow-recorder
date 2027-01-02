@@ -691,6 +691,15 @@ const ITALIAN: Translations = {
   [Phrase.AdvancedCombatLoggingOff]: 'Registro avanzato disattivato.',
   [Phrase.StatusDescriptionConfiguredGameModes]: 'Warcraft Recorder è configurato per registrare le seguenti modalità di gioco.',
   [Phrase.CloudConnectionSummary]: 'Connesso a {guild} come {user} con i permessi {permissions}.',
+  [Phrase.CloudUploadDisableInCombatLabel]: 'Disabilita caricamento in combattimento',
+  [Phrase.CloudUploadDisableInCombatDescription]: 'Sospende i caricamenti in coda e attivi durante la registrazione o il combattimento per non influire su rete e disco. I caricamenti riprendono al termine della registrazione.',
+  [Phrase.AudioTrackLabelsLabel]: 'Etichette tracce',
+  [Phrase.AudioTrackLabelsDescription]: 'Nomi personalizzati facoltativi per le tracce audio 1–6 (salvati nei metadati del video e mostrati nel lettore).',
+  [Phrase.AudioTrackLabelPlaceholder]: 'Traccia {number}',
+  [Phrase.AudioTracksButtonTooltip]: 'Tracce audio',
+  [Phrase.AudioTracksPopoverTitle]: 'Tracce audio',
+  [Phrase.AudioTracksNoneAvailable]: 'È disponibile una sola traccia audio',
+  [Phrase.AudioTracksLiveSingleNote]: 'La riproduzione live supporta una traccia attiva alla volta.',
 };
 
 export default ITALIAN;

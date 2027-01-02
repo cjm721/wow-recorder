@@ -1,4 +1,3 @@
-import semver from 'semver';
 import { KillVideoSong, KillVideoQueueItem, RendererVideo } from './types';
 import {
   killVideoSongFade,
@@ -21,7 +20,55 @@ export type KillVideoInputs = {
 };
 
 export const getAudioTrackCount = (video: RendererVideo): number => {
-  return video.appVersion && semver.gt(video.appVersion, '7.11.1') ? 6 : 1;
+  if (
+    typeof video.audioTrackCount === 'number' &&
+    Number.isInteger(video.audioTrackCount) &&
+    video.audioTrackCount >= 0
+  ) {
+    return video.audioTrackCount;
+  }
+
+  // Fallback until the file's streams have been probed with ffprobe.
+  return 1;
+};
+
+export const getKillVideoOutputTrackCount = (
+  item: KillVideoQueueItem,
+): number => {
+  const splicingAudio = item.audio.segmentIndex === -1;
+  const relevantSegments = splicingAudio
+    ? item.segments
+    : [item.segments[item.audio.segmentIndex]].filter(Boolean);
+
+  const maxTracks = relevantSegments.reduce(
+    (max, seg) => Math.max(max, getAudioTrackCount(seg.video)),
+    0,
+  );
+
+  if (maxTracks > 0) {
+    return maxTracks;
+  }
+
+  // Songs mix into [a0], so keep track 0 whenever background music exists.
+  const duration = getKillVideoDuration(item);
+  const hasMusic = item.audio.songs.some((song) => song.start < duration);
+  return hasMusic ? 1 : 0;
+};
+
+const resolveSegmentAudioTrack = (
+  audioTrack: number | undefined,
+  trackCount: number,
+): number => {
+  if (
+    typeof audioTrack === 'number' &&
+    Number.isInteger(audioTrack) &&
+    audioTrack >= 0 &&
+    audioTrack < trackCount
+  ) {
+    return audioTrack;
+  }
+
+  return 0;
 };
 
 /**
@@ -66,7 +113,7 @@ export const getKillVideoFilter = (
   item: KillVideoQueueItem,
   inputs: KillVideoInputs,
 ) => {
-  const outputAudioTracks = 6;
+  const outputAudioTracks = getKillVideoOutputTrackCount(item);
   let filter = '';
   const splicingAudio = item.audio.segmentIndex === -1;
   const { segmentInputs } = inputs;
@@ -97,14 +144,20 @@ export const getKillVideoFilter = (
       `fade=${fadeIn},fade=${fadeOut}[v${idx}];`;
 
     // Audio
+    if (outputAudioTracks === 0) {
+      return filter;
+    }
+
     if (splicingAudio) {
       // We're splicing audio between tracks. So we need to trim and apply
       // fade transitions.
+      const primaryTrack = resolveSegmentAudioTrack(pov.audioTrack, tracks);
       for (let track = 0; track < outputAudioTracks; track++) {
-        if (track < tracks) {
+        const sourceTrack = track === 0 ? primaryTrack : track;
+        if (sourceTrack < tracks) {
           // Audio track is present in input segment, and we're splicing.
           filter +=
-            `[${input}:a:${track}]atrim=${trim},asetpts=PTS-STARTPTS,` +
+            `[${input}:a:${sourceTrack}]atrim=${trim},asetpts=PTS-STARTPTS,` +
             `afade=${fadeIn},afade=${fadeOut}[a${idx}_${track}];`;
         } else {
           // Missing track on the input. Thats fine, just apply silence. This
@@ -122,6 +175,10 @@ export const getKillVideoFilter = (
   const videoInputs = item.segments.map((_, i) => `[v${i}]`).join('');
   filter += `${videoInputs}concat=n=${item.segments.length}:v=1:a=0[v];`;
 
+  if (outputAudioTracks === 0) {
+    return filter;
+  }
+
   if (splicingAudio) {
     // Build the audio concat filter. We can rely on having 6 audio streams
     // here because we added silence for any missing tracks above.
@@ -138,12 +195,18 @@ export const getKillVideoFilter = (
     const audioSourceSegment = item.segments[item.audio.segmentIndex];
     const audioInput = segmentInputs[item.audio.segmentIndex];
     const tracks = getAudioTrackCount(audioSourceSegment.video);
+    const primaryTrack = resolveSegmentAudioTrack(
+      audioSourceSegment.audioTrack,
+      tracks,
+    );
+    const duration = getKillVideoDuration(item);
 
     for (let track = 0; track < outputAudioTracks; track++) {
-      if (track < tracks) {
-        filter += `[${audioInput}:a:${track}]asetpts=PTS-STARTPTS[${out(track)}];`;
+      const sourceTrack = track === 0 ? primaryTrack : track;
+      if (sourceTrack < tracks) {
+        filter += `[${audioInput}:a:${sourceTrack}]asetpts=PTS-STARTPTS[${out(track)}];`;
       } else {
-        filter += `anullsrc=sample_rate=48000:cl=stereo[${out(track)}];`;
+        filter += `anullsrc=sample_rate=48000:cl=stereo:d=${duration}[${out(track)}];`;
       }
     }
   }

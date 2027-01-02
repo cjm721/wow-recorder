@@ -278,8 +278,15 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.send('createKillVideo', width, height, fps, sources, audio);
     },
 
-    getAudioPeaks(videoPath: string): Promise<number[] | null> {
-      return ipcRenderer.invoke('getAudioPeaks', videoPath);
+    getAudioPeaks(
+      videoPath: string,
+      trackIndex?: number,
+    ): Promise<number[] | null> {
+      return ipcRenderer.invoke('getAudioPeaks', videoPath, trackIndex);
+    },
+
+    getAudioTrackCount(videoPath: string): Promise<number | null> {
+      return ipcRenderer.invoke('getAudioTrackCount', videoPath);
     },
 
     // Files dropped onto the page no longer carry a path property, this is
