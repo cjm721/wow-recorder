@@ -633,29 +633,23 @@ const AudioSourceControls = (props: IProps) => {
         </span>
         {obsAudioTracks.map((track, index) => {
           const customLabel = config.audioTrackLabels?.[index]?.trim();
-          const item = (
+
+          return (
             <ToggleGroupItem
               key={track}
               value={String(track)}
               className="h-7 w-7 flex-none px-0 tabular-nums"
             >
-              {index + 1}
+              {customLabel ? (
+                <Tooltip content={customLabel} side="top" interactiveTrigger>
+                  <span className="flex h-full w-full items-center justify-center">
+                    {index + 1}
+                  </span>
+                </Tooltip>
+              ) : (
+                index + 1
+              )}
             </ToggleGroupItem>
-          );
-
-          if (!customLabel) {
-            return item;
-          }
-
-          return (
-            <Tooltip
-              key={track}
-              content={customLabel}
-              side="top"
-              interactiveTrigger
-            >
-              {item}
-            </Tooltip>
           );
         })}
       </ToggleGroup>

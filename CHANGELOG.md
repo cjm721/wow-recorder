@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 ### Fixed
 
+## [1.0.21] - 2027-01-01
+### Fixed
+- Fixed Scene Editor audio track toggle highlights disappearing when typing a custom track label (moved the Radix `Tooltip` trigger inside `ToggleGroupItem` so `data-state="on"` is not overwritten).
+
 ## [1.0.20] - 2027-01-01
 ### Added
 - Added `Disable Upload in Combat` toggle in Cloud Settings (`cloudUploadDisableInCombat`) to pause queued/active uploads and disable live SMB uploads while recording is active.
